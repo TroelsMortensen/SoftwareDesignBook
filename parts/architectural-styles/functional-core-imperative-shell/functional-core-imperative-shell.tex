@@ -2,18 +2,28 @@
 \label{ch:fcis}
 
 Functional Core, Imperative Shell (FCIS) is an architectural discipline for separating \textit{what to decide} from \textit{how to reach the outside world}
-\autocite{bernhardt2012boundaries,seemannFcis}.
+\autocite{bernhardt2012boundaries,seemannFcis}. Yes, this probably sounds familiar by now, it is a problem which has been solved several times before, in different ways.
 
 While I am not sure that this pattern is widely used, and I don't have much experience with it, I personally like it for its potential for simplicity and its ability to isolate the pure logic from the outside world, which makes it \textit{very} easy to test. Your logic code can also be broken down into small functions, generally making your code easier to understand and maintain.
 
-The \textbf{functional core} holds business rules, calculations, and data transformations as pure, deterministic code. The \textbf{imperative shell} performs side effects: receiving input from the outside world (presentation layer, web api, cli, gui, etc.),loading data, calling external systems, saving results, and publishing messages. All these activities are interacting with the outside world.
+\medskip
+
+The architecture describes two layers: The \textbf{functional core} holds business rules, calculations, and data transformations as pure, deterministic code. The \textbf{imperative shell} performs side effects: receiving input from the outside world (presentation layer, web api, cli, gui, etc.), loading data, calling external systems, saving results, and publishing messages. All these activities are interacting with the outside world. Pretty similar to the adapters in hexagonal architecture.
+
+
+Gary Bernhardt popularised the idea in his \textit{Boundaries} talk\todo{do confirm this reference}; since then it has become a practical way to keep complex logic testable in mainstream object-oriented languages.\autocite{googleFcis2025,ssenseFcis,fritzscheFcis}
 
 \medskip
 
-Gary Bernhardt popularised the idea in his \textit{Boundaries} talk; since then it has become a practical way to keep complex logic testable in mainstream object-oriented languages.\autocite{googleFcis2025,ssenseFcis,fritzscheFcis}
 
 FCIS is not necessarily a replacement for layered or hexagonal architecture. It can be incorporated into these architectures, or it can be used standalone. It is a cross-cutting refinement you can apply \textit{inside} a controller, a service class, a package, or a module. Any calculation-heavy code path---whether it lives in a REST endpoint, a JavaFX handler, or an application service---benefits from the same split between pure rules and imperative wiring.
-
+\tododiagram{FCIS architecture} % multiple versions? The classic two rings. But perhaps also a vertical rectangle on the right, for imperative, and functional core on the left as a circle. Arrows? Database below? What is the symbol for a web api?
+\begin{figure}[htbp]
+    \centering
+    \diagramplaceholder{FCIS architecture}
+    \caption{FCIS architecture}
+    \label{fig:fcis_architecture}
+\end{figure}
 
 I will, however, try to minimize references to hexagonal architecture, and other architectural styles, to keep the focus on the FCIS pattern itself. You may then extract ideas and apply them to other architectures, if you like.
 
@@ -26,7 +36,7 @@ In this chapter we use the \texttt{Abyssal Watch} case study with two running ex
     \item \textbf{SCN-04 --- Reconcile Mission Telemetry:} merge partially uplinked observations when a Scout Vessel docks (sync and deduplication).
 \end{itemize}
 
-The first example revisits triangulation from Chapter~\ref{ch:hexagonal} through an FCIS lens: we extract pure fusion math and apply it \textbf{without} a dedicated service class at first. The second example introduces a \textbf{new} retrieval-time problem---intermittent uplink during mission closure---that has not appeared in prior chapters.
+The first example revisits triangulation from Chapter~\ref{ch:hexagonal} through an FCIS lens: we extract pure geometry and fusion into the core and apply it \textbf{without} a dedicated service class at first. The second example introduces a \textbf{new} retrieval-time problem---intermittent uplink during mission closure---that has not appeared in prior chapters.
 
 Both examples highlight where functional programming ideas shine: multi-step transformations where you want fast, deterministic unit tests without mocks or databases.
 
@@ -34,36 +44,128 @@ Both examples highlight where functional programming ideas shine: multi-step tra
 
 We teach FCIS in two stages. \textbf{Stage one} is the minimal shape: one impure layer at the delivery boundary (a Web API controller or JavaFX button handler) and one pure functional core. \textbf{Stage two}, towards the end of the chapter, adds an explicit application service when the same use case must be triggered from several entry points, and separates delivery from infrastructure.
 
-We begin with functional programming concepts, the \textit{imperative sandwich}, the two-layer starting point, and both examples in the simple form.
+Before we can get started, however, we need to define some terminology and concepts, which will be used throughout the chapter. We will begin with functional programming concepts, the \textit{imperative sandwich}, the two-layer starting point, and both examples in the simple form.
 
 \section{Functional Programming Concepts}
 \label{sec:fcis_fp_concepts}
 
-Before we apply FCIS, we need a shared vocabulary. The terms below appear throughout this chapter and in much of the functional-programming literature.\autocite{seemannFcis} Given that FCIS is a pattern that is based on functional programming concepts, it is important to understand the concepts first, as these are building blocks of the pattern.
+Before we apply FCIS, we need a shared vocabulary. The terms below appear throughout this chapter and in much of the functional-programming literature.\autocite{seemannFcis} Given that FCIS is a pattern that is based on functional programming concepts, it is important to understand the concepts first, as these are building blocks of the pattern. Many full books have been written about functional programming, but obviously we can't cover them all here. We will therefore focus on the concepts that are most relevant to the FCIS pattern.
 
 \subsection{Functional Programming}
 \label{sec:fcis_functional_programming}
 
-\textbf{Functional programming} treats computation primarily as the evaluation of functions over values. Programs are built by composing functions that take inputs and return outputs, rather than by issuing sequences of commands that mutate shared state. In practice, functional style emphasises:
+\textbf{Functional programming} treats computation primarily as the evaluation of functions over values. It is a more mathematical approach, than you are probably used to from imperative and object-oriented programming. Programs are built by composing functions that take inputs and return outputs, rather than by issuing sequences of commands that mutate shared state. In practice, functional style emphasises:
 \begin{itemize}
     \item functions as first-class values (they can be passed, returned, and stored),
     \item expressions over statements where possible,
     \item immutable data structures,
     \item and avoiding shared mutable state across concurrent work.
 \end{itemize}
-Languages such as Haskell and Clojure are fully functional; Java, C\#, and Python can adopt functional \textit{discipline} in selected areas without becoming functional languages wholesale. FCIS is exactly that: apply functional discipline to the parts of your system that are really about calculation and decision-making. That would be the brain of your system, i.e. the business logic.
+Languages such as Haskell and Clojure are fully functional; Java, C\#, Python, Kotlin, JavaScript, etc. all adopt various functional \textit{disciplines} in selected areas without becoming functional languages wholesale. FCIS is exactly that: apply functional discipline to the parts of your system that are really about calculation and decision-making. That would be the brain of your system, i.e. the business logic.
+
+The very basic idea is that you give the "brain" (i.e. the functional core) an input, and it calculates an output. That's it. Your \textit{imperative shell} will then have to provide the input, and interpret the output.
 
 \subsection{Imperative Programming}
 \label{sec:fcis_imperative_programming}
 
 \textbf{Imperative programming} expresses computation as a sequence of commands that change program state. ``Do this, then that, then update this variable'' is the natural shape. Most business applications are imperative at the edges: read a row from the database, send an HTTP response, write a log line. That is not a flaw---the outside world is stateful and effectful. FCIS does not try to eliminate imperative code; it \textit{contains} it in a thin shell so the core stays easy to reason about.
 
+
+\subsection{Side Effects}
+\label{sec:fcis_side_effects}
+
+A \textbf{side effect} is any interaction with the outside world or any observable change beyond returning a value. Common side effects include:
+\begin{itemize}
+    \item database reads and writes,
+    \item network and message-broker calls,
+    \item file system access,
+    \item logging and metrics,
+    \item mutation of shared or global state,
+    \item reading non-deterministic sources such as the system clock or a random number generator.
+\end{itemize}
+Side effects are necessary in real systems. FCIS confines them to the imperative shell so the functional core stays a pipeline of honest, pure transformations.
+
+
 \subsection{Honest Functions}
 \label{sec:fcis_honest_functions}
 
-An \textbf{honest function} is one whose signature tells the truth about what it needs and what it does.\autocite{seemannFcis} If a method is named \texttt{calculateScore(observations)} but secretly reads from a database, consults a global configuration object, or logs to the console, it is \textit{dishonest}: callers cannot understand or test it from the parameters alone. Dishonest functions hide dependencies, which forces integration tests, mocks, and surprises in production.
+An \textbf{honest function} is one whose signature tells the truth about what it needs and what it does.\autocite{seemannFcis} If a method is named \texttt{calculateScore(observations)} but secretly reads from a database, consults a global configuration object, uses a static field variable, potentially throws an exception, or logs to the console, it is \textit{dishonest}: callers cannot understand or test it from the parameters alone. 
 
-Honest functions take everything they need as explicit arguments and return explicit results. That honesty is what makes the functional core testable: the test passes data in and asserts on data out, with no hidden collaborators.
+Dishonest functions hide dependencies and side effects, which forces integration tests, mocks, and surprises in production.
+
+\textit{Honest functions} take everything they need as explicit arguments and return explicit results. That honesty is what makes the functional core testable: the test passes data in and asserts on data out, with no hidden collaborators.
+
+In short:
+
+\begin{itemize}
+    \item No hidden dependencies.
+    \item No hidden side effects.
+    \item No hidden exit paths.
+    \item Adhering to the defined return type (i.e. not returning null, or throwing exceptions, unless that is part of the contract).
+\end{itemize}
+
+Code snippet~\ref{lst:fcis-dishonest-score} shows a dishonest method: the signature suggests a simple calculation over \texttt{observations}, but the body reads configuration, logs, and throws. Code snippet~\ref{lst:fcis-honest-score} makes the contract explicit.
+
+\needspace{20\baselineskip}
+\begin{ridercode}{Java}
+// Dishonest: hidden config, logging, and exit path
+public double calculateScore(
+    List<ObservationSnapshot> observations
+)
+{
+    // Side effect: reads configuration
+    double threshold = AppConfig.getThreshold();
+
+    // Side effect: logs
+    LOGGER.info(
+        "Scoring {} observations",
+        observations.size()
+    );
+
+    double total = observations.stream()
+        .mapToDouble(ObservationSnapshot::signalStrength)
+        .sum();
+
+    if (total < threshold)
+    {
+        // Hidden exit path: throws an exception
+        throw new InsufficientSignalException();
+    }
+
+    return total;
+}
+\end{ridercode}
+\captionof{codesnippet}{Dishonest scoring: dependencies not visible in the signature}
+\label{lst:fcis-dishonest-score}
+
+\needspace{16\baselineskip}
+\begin{ridercode}{Java}
+public record ScoreResult(
+    double total,
+    boolean meetsThreshold
+)
+{
+}
+
+// Honest: threshold and outcome are explicit in the contract
+public static ScoreResult calculateScore(
+    List<ObservationSnapshot> observations,
+    double threshold
+)
+{
+    double total = observations.stream()
+        .mapToDouble(ObservationSnapshot::signalStrength)
+        .sum();
+
+    boolean meetsThreshold = total >= threshold;
+
+    return new ScoreResult(total, meetsThreshold);
+}
+\end{ridercode}
+\captionof{codesnippet}{Honest scoring: explicit inputs and explicit result}
+\label{lst:fcis-honest-score}
+
+The honest version leaves logging, configuration lookup, and HTTP error mapping to the imperative shell. The failure path, i.e. throwing exception, has been changed so that the function returns a \texttt{ScoreResult} object, which contains the total score and a boolean indicating if the score meets the threshold. The caller decides what to do when \texttt{meetsThreshold} is \texttt{false}.
 
 \subsection{Pure and Impure Functions}
 \label{sec:fcis_pure_impure}
@@ -109,6 +211,14 @@ public static double summarizeSignalStrength(
 \captionof{codesnippet}{Pure summary: explicit inputs, explicit result}
 \label{lst:fcis-pure-summarize}
 
+In short:
+
+\begin{itemize}
+    \item Deterministic: Given the same inputs, it always produces the same output.
+    \item No state changes: It does not modify any state outside its own scope (e.g., changing a global variable, writing to a file, or modifying an input object).
+\end{itemize}
+
+
 \subsection{Immutable and Mutable Data}
 \label{sec:fcis_immutable_mutable}
 
@@ -116,31 +226,21 @@ public static double summarizeSignalStrength(
 
 In Java, \texttt{record} types are a practical default for values crossing the core boundary. Prefer \texttt{List.copyOf} or unmodifiable lists when exposing collections from the core, and treat any object passed \textit{into} the core as read-only unless you have a compelling reason otherwise. The shell may still use mutable JDBC entities internally; map them to immutable snapshots before calling the core.
 
-\subsection{Side Effects}
-\label{sec:fcis_side_effects}
-
-A \textbf{side effect} is any interaction with the outside world or any observable change beyond returning a value. Common side effects include:
-\begin{itemize}
-    \item database reads and writes,
-    \item network and message-broker calls,
-    \item file system access,
-    \item logging and metrics,
-    \item mutation of shared or global state,
-    \item reading non-deterministic sources such as the system clock or a random number generator.
-\end{itemize}
-Side effects are necessary in real systems. FCIS confines them to the imperative shell so the functional core stays a pipeline of honest, pure transformations.
+Records are a good fit, but producing a changed copy in Java is more awkward than in C\#, which supports non-destructive updates with the \texttt{with} keyword on records. In Java you typically call the canonical constructor again with every field, or reach for libraries that generate builders and \texttt{with*}-style copy helpers---for example Immutables\autocite{immutables2026} and Project Lombok.\autocite{lombok2026}
 
 \subsection{Applying These Ideas in Java}
 \label{sec:fcis_java_guidance}
 
 Java is not a functional language, but FCIS maps cleanly onto familiar tools:
 \begin{itemize}
-    \item \textbf{Core package:} \texttt{static} pure methods or small \texttt{final} classes with no infrastructure imports. No Spring, JDBC, JPA, or HTTP types.
-    \item \textbf{Value types:} Java \texttt{record} for inputs and outputs (\texttt{ObservationSnapshot}, \texttt{ReconciledTelemetry}, \texttt{AnnularSector}).
+    \item \textbf{Functions:} A normal method essentially becomes a function, when it is made static. We can also make the containing class final, with a private constructor, to prevent it from being subclassed or instantiated. The class, then, instead becomes a \textit{module} of functions.
+    \item \textbf{Core package:} \texttt{static} pure methods or small \texttt{final} classes under \texttt{core}, including shared records in \texttt{core.domain}. No Spring, JDBC, JPA, or HTTP types.
+    \item \textbf{Value types:} Java \texttt{record} for inputs and outputs (\texttt{ObservationSnapshot}, \texttt{ReconciledTelemetry}, \texttt{SensorReading}, \texttt{TriangulationInput}, \texttt{AnnularSector}).
     \item \textbf{Imperative shell:} initially the controller or event handler; later an application service when entry points multiply. The shell loads data, calls the core, then persists or publishes results.
     \item \textbf{Immutability:} \texttt{final} fields on shell classes; defensive copies at the core boundary.
-    \item \textbf{Optional:} express absence without \texttt{null}; the core returns data, the shell decides whether to throw or map to HTTP errors.
-    \item \textbf{Push rule:} when you write an \texttt{if} in the shell, ask whether the condition could be computed by a pure function instead.\autocite{googleFcis2025}
+    \item \textbf{Optional:} express absence without \texttt{null}; the core returns data, the shell decides whether to throw or map to HTTP errors. We can use the Optional pattern \todoinref{add reference to Optional pattern} to model the absence of a value.
+    \item \textbf{Result:} we can use the Result pattern \todoinref{add reference to Result pattern} to model the success or failure of a computation.
+    \item \textbf{Push rule:} when you write an \texttt{if-statement} in the shell, ask whether the condition could be computed by a pure function instead.\autocite{googleFcis2025}. Prefer ternary operators over if-statements.
 \end{itemize}
 The rest of this chapter applies these rules to two Abyssal Watch use cases.
 
@@ -162,27 +262,37 @@ FCIS forces a repeatable shape: \textbf{read} data, \textbf{compute} a result, \
 
 Pure functions do not share mutable state. If the core only transforms immutable values, you can call it from multiple threads without locks, and you can parallelise independent calculations when needed. The shell still coordinates I/O and transactions; the core stays embarrassingly parallel friendly.
 
+Whenever you start your journey on functional programming, this argument will be highlighted. Concurrency is easier with immutable data.
+
+\medskip
+
+I just have never really had this problem. Almost none of my code has state shared between threads. I load data, modify it, save it back. No shared state between multiple threads.
+
+I think a better argument is that your code is easier to reason about, when you no that your data is "safe". It is never changed, only created. You don't have to worry about passing in a record to a function, and it being changed by the function. This has been highlighted by Zoran Horvat, in one of his YouTube videos. One day I might find the link to the video, and add it here. He made a very compelling argument for this.
+
 \subsection{Relationship to Other Architectural Styles}
 \label{sec:fcis_why_other_styles}
 
 FCIS complements other styles taught in this book:
 \begin{itemize}
     \item In \textbf{two-layered architecture} (Chapter~\ref{ch:2_layered}), business logic often lives in controllers. FCIS extracts that logic into a testable core while the controller remains the imperative shell---at least at first.
-    \item In \textbf{three-layered architecture} (Chapter~\ref{ch:three_layered}), thin controllers delegate to services such as \texttt{ConfirmKaijuDetectionService}. That service layer is the \textbf{evolved} FCIS shell we introduce in Section~\ref{sec:fcis_evolution_service}.
+    \item In \textbf{three-layered architecture} (Chapter~\ref{ch:three_layered}), thin controllers delegate to services such as \texttt{ConfirmKaijuDetectionService}. That service layer is the \textbf{evolved} FCIS shell I introduce later in Section~\ref{sec:fcis_evolution_service}.
     \item In \textbf{hexagonal architecture} (Chapter~\ref{ch:hexagonal}), delivery and infrastructure adapters define \textit{where} technology plugs in; FCIS defines \textit{what} must stay pure inside the orchestration path.
     \item FCIS does not require a service class or port interfaces on day one. A minimal adoption is one extracted pure class and a slimmer controller method.
 \end{itemize}
 
-\section{The Imperative Sandwich}
+As you can see, most architectural styles can adopt the principles of FCIS. It is not a new thing, it is just a way to structure your code, to make it easier to test, and to make it easier to reason about.
+
+\section{The Impurim Sandwich}
 \label{sec:fcis_imperative_sandwich}
 
-The \textbf{imperative sandwich} (also called the \textbf{functional core sandwich}) is the request-level flow that FCIS encourages:\autocite{seemannFcis,googleFcis2025}
+The \textbf{impurim sandwich} or \textbf{impureim sandwhich} (notice the extra "e") is the request-level flow that FCIS encourages:\autocite{seemannFcis,googleFcis2025}
 \begin{enumerate}
     \item \textbf{Read (imperative):} the shell fetches data from databases, APIs, sensors, or user input.
-    \item \textbf{Compute (functional):} the shell passes plain data into the core; the core returns a new value with no side effects.
+    \item \textbf{Compute (functional/pure):} the shell passes plain data into the core; the core returns a new value with no side effects.
     \item \textbf{Write (imperative):} the shell persists results, sends responses, publishes events, or triggers hardware.
 \end{enumerate}
-The imperative layers are the bread; the pure core is the filling. Keep the bread thin and the filling rich.
+The imperative layers are the bread; the pure core is the filling, making this a "sandwich" of impure-pure-impure. Keep the bread thin and the filling rich.
 
 \needspace{12\baselineskip}
 \tododiagram{imperative sandwich: read I/O, pure functional core, write I/O}
@@ -193,7 +303,7 @@ The imperative layers are the bread; the pure core is the filling. Keep the brea
 \label{fig:fcis_imperative_sandwich}
 \end{figure}
 
-Figure~\ref{fig:fcis_imperative_sandwich} summarises the pattern. In the simple two-layer form described next, the ``shell'' is the delivery layer---a controller or event handler. Compare that to a \textbf{fat controller} where calculation is interleaved with SQL and mapping: the same use case works, but tests must mimic the world to reach the logic.
+Figure~\ref{fig:fcis_imperative_sandwich} summarises the pattern. In the simple two-layer form described next, the ``shell'' is the delivery layer---a controller, gui action, or event handler. Compare that to a \textbf{fat controller} where calculation is interleaved with SQL and mapping: the same use case works, but tests must mimic the world to reach the logic.
 
 \needspace{10\baselineskip}
 \tododiagram{fat service vs imperative sandwich side by side}
@@ -214,13 +324,16 @@ The following pseudocode (adapted from common FCIS presentations) shows the rhyt
 // Imperative shell
 void processOrder(OrderId orderId)
 {
+    // Imperative: read data from the database
     Order order = db.find(orderId);
 
+    // Functional/Pure: calculate the next status
     OrderStatus newStatus = calculateNextStatus(
         order.status(),
         order.amount()
     );
 
+    // Imperative: write the result back to the database
     db.updateStatus(orderId, newStatus);
 }
 
@@ -230,18 +343,15 @@ OrderStatus calculateNextStatus(
     double amount
 )
 {
-    if (status == PENDING && amount > 100.0)
-    {
-        return REVIEW_REQUIRED;
-    }
-
-    return APPROVED;
+    return (status == PENDING && amount > 100.0)
+        ? REVIEW_REQUIRED
+        : APPROVED;
 }
 \end{ridercode}
 \captionof{codesnippet}{Imperative sandwich in pseudocode}
 \label{lst:fcis-sandwich-pseudocode}
 
-Do not pass heavy domain objects with hidden behaviour into the core if you can avoid it. Prefer simple records or maps that the core can treat as dumb data.\autocite{fritzscheFcis} The shell is responsible for mapping from persistence entities and framework types into those records.
+Prefer simple records that the core can treat as dumb data.\autocite{fritzscheFcis} The shell is responsible for mapping from persistence entities and framework types into those records.
 
 \section{Starting Simple: Two Layers}
 \label{sec:fcis_two_layers}
@@ -266,14 +376,14 @@ When the same behaviour must be reachable from a Web API, a CLI job, and a GUI b
 \section{Example: Triangulate Kaiju Position (SCN-03)}
 \label{sec:fcis_example_triangulation}
 
-This example revisits the triangulation use case from Chapter~\ref{ch:hexagonal}---our \textbf{known} example. We suspect a Kaiju has left a Breach; multiple sensors in the area return uncertain readings. Each reading is an \textit{annular sector}---a direction and distance range, not a single point. We fuse several sectors to narrow the likely position to a small \texttt{EstimatedArea} polygon.
+This example revisits the triangulation use case from Chapter~\ref{ch:hexagonal}---our \textbf{known} example. We suspect a Kaiju has left a Breach; multiple sensors in the area return direction and distance readings. Hardware cannot give a single point---each reading has uncertainty---so the core converts readings into \textit{annular sectors} (direction and distance ranges) and fuses them to narrow the likely position to a small \texttt{EstimatedArea} polygon.
 
-In the hexagonal chapter, ports and adapters framed the problem; fusion math remained a private stub inside \texttt{TriangulateKaijuPositionService}. Here we start \textbf{one level simpler}: extract that stub into \texttt{KaijuPositionEstimator} and let a \texttt{TriangulationController} act as the imperative shell. Section~\ref{sec:fcis_evolution_service} explains when to promote the same pattern into a dedicated service.
+In the hexagonal chapter, code snippet~\ref{lst:triangulate-service-triangulate} shows the triangulation service; ports and adapters framed the problem, but annular-sector conversion was implied inside drivers and fusion math remained a private stub inside \texttt{TriangulateKaijuPositionService}. Here we start \textbf{one level simpler}: extract both steps into \texttt{KaijuPositionEstimator} and let a \texttt{TriangulationController} act as the imperative shell. Section~\ref{sec:fcis_evolution_service} explains when to promote the same pattern into a dedicated service.
 
 \subsection{Use Case Summary}
 \label{sec:fcis_triangulation_use_case}
 
-The input is a suspected \texttt{Location} and a search \texttt{radius}. The output is an \texttt{EstimatedArea}: a list of \texttt{Location} points outlining a polygon. Sensors within the radius are loaded, polled through type-specific drivers, and converted to \texttt{AnnularSector} values. The geometric fusion is pure mathematics on those sectors; everything involving the ocean, hardware, or database is shell work.
+The input is a suspected \texttt{Location} and a search \texttt{radius}. The output is an \texttt{EstimatedArea}: a list of \texttt{Location} points outlining a polygon. Sensors within the radius are loaded and polled through type-specific drivers; the shell assembles each raw reading with the sensor's location and per-sensor uncertainties into a \texttt{TriangulationInput}. The core converts those inputs to \texttt{AnnularSector} values and fuses them. Section~\ref{sec:fcis_triangulation_flow} walks through the full pipeline; everything involving the ocean, hardware, or database is shell work.
 
 %\needspace{20\baselineskip}
 %\begin{figure}[htbp]
@@ -299,17 +409,86 @@ Figure~\ref{fig:fcis_annular_triangulation} illustrates the idea: each sensor co
 \subsection{The Problem: Logic Inside the Service}
 \label{sec:fcis_triangulation_problem}
 
-Recall Code snippet~\ref{lst:triangulate-service-compute-area} from Chapter~\ref{ch:hexagonal}: \texttt{computeEstimatedArea} is pure logic trapped inside an impure service class. It is hard to unit test without constructing the whole service and mocking three ports, even though the geometry only needs a \texttt{List<AnnularSector>}.
+Recall Code snippet~\ref{lst:triangulate-service-compute-area} from Chapter~\ref{ch:hexagonal}: \texttt{computeEstimatedArea} is pure logic trapped inside an impure service class. The hexagonal prose also implied that drivers convert raw readings to \texttt{AnnularSector} values using each sensor's uncertainties---more geometry mixed into infrastructure. Both pieces are hard to unit test without constructing the whole service and mocking ports, even though the geometry only needs value types and lists.
 
-The FCIS refactor extracts that helper into a dedicated \textbf{functional core} class and leaves a \textbf{thin imperative shell} at the delivery boundary.
+The FCIS refactor extracts sector conversion and fusion into a dedicated \textbf{functional core} class and leaves a \textbf{thin imperative shell} at the delivery boundary.
+
+\subsection{End-to-End Flow}
+\label{sec:fcis_triangulation_flow}
+
+Before looking at code, here is the full imperative sandwich. Indentation shows nested steps; the top-level labels mark shell versus core:
+
+\begin{itemize}
+    \item \textbf{Imperative shell} (\texttt{TriangulationController})
+    \begin{itemize}
+        \item Receive \texttt{TriangulationRequest} (suspected location and search radius).
+        \item Load \texttt{Sensor} entities within the radius from the repository.
+        \item For each sensor:
+        \begin{itemize}
+            \item Create a type-specific \texttt{SensorDriver} via the factory.
+            \item Poll the driver for a raw \texttt{SensorReading}
+                (bearing and estimated distance only).
+            \item Assemble a \texttt{TriangulationInput} by pairing the reading
+                with the sensor's location and per-sensor uncertainties.
+        \end{itemize}
+    \end{itemize}
+    \item \textbf{Functional core} (\texttt{KaijuPositionEstimator})
+    \begin{itemize}
+        \item Convert each \texttt{TriangulationInput} to an \texttt{AnnularSector}
+            (\texttt{toAnnularSectors}).
+        \item Fuse the sectors into a polygon of \texttt{Location} points
+            (\texttt{estimateArea}).
+    \end{itemize}
+    \item \textbf{Imperative shell} (\texttt{TriangulationController})
+    \begin{itemize}
+        \item Wrap the polygon in \texttt{EstimatedArea} and return the HTTP response.
+    \end{itemize}
+\end{itemize}
+
+The poll loop correlates readings to sensors \textbf{structurally}---one \texttt{TriangulationInput} per sensor---so the core never performs a separate join in this example. If sensors and readings were produced separately (parallel polling or asynchronous callbacks), the shell would join them by \texttt{SensorId} before calling the core; if join rules later grow beyond a simple map lookup, that pairing could move into a pure \texttt{assembleInputs} helper without changing \texttt{toAnnularSectors} or \texttt{estimateArea}. Per-sensor uncertainties (terrain, degradation, or different hardware generations) are stored on each \texttt{Sensor} entity from Chapter~\ref{ch:hexagonal}; two sensors of the same type can therefore produce different sector shapes.
 
 \subsection{Functional Core: KaijuPositionEstimator}
 \label{sec:fcis_triangulation_core}
 
-We place pure types and logic under \texttt{com.abyssalwatch.core.triangulation}. \texttt{AnnularSector} is a record describing one sensor's uncertain region relative to a target. \texttt{KaijuPositionEstimator} exposes a single honest entry point.
+We place pure types and logic under \texttt{com.abyssalwatch.core.triangulation}. Shared records such as \texttt{Sensor} and \texttt{Location} live in \texttt{com.abyssalwatch.core.domain} (see Figure~\ref{fig:fcis_package_layout_simple}). 
 
-\needspace{16\baselineskip}
+\begin{itemize}
+    \item \textbf{SensorReading:} the raw hardware output.
+    \item \textbf{TriangulationInput:} bundles a reading with the sensor metadata the geometry needs.
+    \item \textbf{AnnularSector:} describes one sensor's uncertain region.
+    \item \textbf{KaijuPositionEstimator:} exposes two honest entry points matching the core steps from Section~\ref{sec:fcis_triangulation_flow}.
+\end{itemize}
+
+\needspace{28\baselineskip}
 \begin{ridercode}{Java}
+public record SensorReading(
+    double bearingDegrees,
+    double distanceMetres
+){}
+
+public record TriangulationInput(
+    Location sensorLocation,
+    double uncertaintyRadius,
+    double uncertaintyAngle,
+    double bearingDegrees,
+    double distanceMetres
+)
+{
+    public static TriangulationInput from(
+        Sensor sensor,
+        SensorReading reading
+    )
+    {
+        return new TriangulationInput(
+            sensor.location(),
+            sensor.uncertaintyRadius(),
+            sensor.uncertaintyAngle(),
+            reading.bearingDegrees(),
+            reading.distanceMetres()
+        );
+    }
+}
+
 public record AnnularSector(
     Location sensorLocation,
     double bearingDegrees,
@@ -324,6 +503,15 @@ public final class KaijuPositionEstimator
 {
     private KaijuPositionEstimator()
     {
+    }
+
+    public static List<AnnularSector> toAnnularSectors(
+        List<TriangulationInput> inputs
+    )
+    {
+        return inputs.stream()
+            .map(KaijuPositionEstimator::toAnnularSector)
+            .toList();
     }
 
     public static List<Location> estimateArea(
@@ -342,6 +530,19 @@ public final class KaijuPositionEstimator
             .toList();
     }
 
+    private static AnnularSector toAnnularSector(
+        TriangulationInput input
+    )
+    {
+        return new AnnularSector(
+            input.sensorLocation(),
+            input.bearingDegrees(),
+            input.distanceMetres() - input.uncertaintyRadius(),
+            input.distanceMetres() + input.uncertaintyRadius(),
+            input.uncertaintyAngle()
+        );
+    }
+
     private static Location centrePoint(AnnularSector sector)
     {
         double midDistance =
@@ -356,17 +557,17 @@ public final class KaijuPositionEstimator
     }
 }
 \end{ridercode}
-\captionof{codesnippet}{\texttt{KaijuPositionEstimator} functional core (simplified fusion)}
+\captionof{codesnippet}{\texttt{KaijuPositionEstimator} functional core (sector conversion and fusion)}
 \label{lst:fcis-kaiju-position-estimator}
 
-The implementation is deliberately a stub---the book is about architecture, not computational geometry---but the \textit{boundary} is real: no database, no sensor driver, no logging. Production code would replace the body of \texttt{estimateArea} with a proper intersection algorithm while keeping the signature unchanged.
+The implementation is deliberately a stub---the book is about architecture, not computational geometry---but the \textit{boundary} is real: no database, no sensor driver, no logging. Production code would replace the body of \texttt{estimateArea} with a proper intersection algorithm while keeping both signatures unchanged.
 
 \subsection{Imperative Shell: TriangulationController}
 \label{sec:fcis_triangulation_shell}
 
-For a single Web API entry point, the controller is the imperative shell. It lives under \texttt{com.abyssalwatch.presentation.web} and injects infrastructure collaborators directly---a deliberate simplification for stage one. A JavaFX button handler could follow the same sandwich shape.
+For a single Web API entry point, the controller is the imperative shell. It lives under \texttt{com.abyssalwatch.shell.presentation.web} and injects infrastructure collaborators directly---a deliberate simplification for stage one. The shell steps from Section~\ref{sec:fcis_triangulation_flow} map directly onto this class; a JavaFX button handler could follow the same sandwich shape. Drivers return \texttt{SensorReading} values only---unlike the hexagonal chapter's \texttt{SensorDriver.poll(Location)}, which returned \texttt{AnnularSector} directly.
 
-\needspace{28\baselineskip}
+\needspace{32\baselineskip}
 \begin{ridercode}{Java}
 @RestController
 @RequestMapping("/triangulation")
@@ -395,8 +596,11 @@ public final class TriangulationController
                 request.radius()
             );
 
-        List<AnnularSector> sectors =
+        List<TriangulationInput> inputs =
             pollSensors(sensors, request.location());
+
+        List<AnnularSector> sectors =
+            KaijuPositionEstimator.toAnnularSectors(inputs);
 
         List<Location> polygon =
             KaijuPositionEstimator.estimateArea(sectors);
@@ -404,39 +608,73 @@ public final class TriangulationController
         return new EstimatedArea(polygon);
     }
 
-    private List<AnnularSector> pollSensors(
+    private List<TriangulationInput> pollSensors(
         List<Sensor> sensors,
         Location target
     )
     {
-        List<AnnularSector> sectors = new ArrayList<>();
+        List<TriangulationInput> inputs = new ArrayList<>();
 
         for (Sensor sensor : sensors)
         {
             SensorDriver driver =
                 sensorDriverFactory.create(sensor.type());
 
-            sectors.add(driver.poll(target));
+            SensorReading reading =
+                driver.poll(sensor, target);
+
+            inputs.add(
+                TriangulationInput.from(sensor, reading)
+            );
         }
 
-        return List.copyOf(sectors);
+        return List.copyOf(inputs);
     }
 }
 \end{ridercode}
 \captionof{codesnippet}{\texttt{TriangulationController} as imperative shell}
 \label{lst:fcis-triangulate-shell}
 
-Read the endpoint top to bottom as an imperative sandwich: \texttt{findAllByCircle} and \texttt{pollSensors} are reads; \texttt{KaijuPositionEstimator.estimateArea} is the pure compute step; returning \texttt{EstimatedArea} is the response to the caller (persisting the estimate, if needed, would be another shell concern).
+Read the endpoint top to bottom as an imperative sandwich: \texttt{findAllByCircle} and \texttt{pollSensors} are reads that assemble \texttt{TriangulationInput} values; \texttt{toAnnularSectors} and \texttt{estimateArea} are the pure compute steps; returning \texttt{EstimatedArea} is the response to the caller (persisting the estimate, if needed, would be another shell concern).
 
 \subsection{Testing the Core}
 \label{sec:fcis_triangulation_test}
 
-Tests target the core directly. No \texttt{SensorRepository} fake is required to prove that three sectors produce a non-empty polygon.
+Tests target the core directly. Conversion and fusion can be tested independently---no \texttt{SensorRepository} or \texttt{SensorDriver} fake is required.
 
-\needspace{18\baselineskip}
+\needspace{32\baselineskip}
 \begin{ridercode}{Java}
 class KaijuPositionEstimatorTest
 {
+    @Test
+    void toAnnularSectors_withKnownInput_producesExpectedSector()
+    {
+        Location origin = new Location(
+            new Latitude(0.0),
+            new Longitude(0.0)
+        );
+
+        TriangulationInput input = new TriangulationInput(
+            origin,
+            10.0,
+            5.0,
+            45.0,
+            150.0
+        );
+
+        List<AnnularSector> sectors =
+            KaijuPositionEstimator.toAnnularSectors(
+                List.of(input)
+            );
+
+        assertEquals(1, sectors.size());
+
+        AnnularSector sector = sectors.get(0);
+        assertEquals(140.0, sector.minDistanceMetres(), 0.001);
+        assertEquals(160.0, sector.maxDistanceMetres(), 0.001);
+        assertEquals(5.0, sector.spreadDegrees(), 0.001);
+    }
+
     @Test
     void estimateArea_withThreeSectors_returnsNonEmptyPolygon()
     {
@@ -474,10 +712,10 @@ class KaijuPositionEstimatorTest
     }
 }
 \end{ridercode}
-\captionof{codesnippet}{Unit test for \texttt{KaijuPositionEstimator} without mocks}
+\captionof{codesnippet}{Unit tests for \texttt{KaijuPositionEstimator} without mocks}
 \label{lst:fcis-triangulation-test}
 
-If fusion rules change---new weighting for thermal sensors, for example---you edit \texttt{KaijuPositionEstimator} and its tests. Sensor driver protocols can change independently in the controller. When a CLI batch job also needs coordinate lock, extract the sandwich into a service as in Section~\ref{sec:fcis_evolution_service}.
+If sector-conversion rules change---new weighting for thermal sensors, for example---you edit \texttt{toAnnularSectors} and its tests. If fusion rules change, you edit \texttt{estimateArea}. Sensor driver protocols can change independently in the controller. When a CLI batch job also needs coordinate lock, extract the sandwich into a service as in Section~\ref{sec:fcis_evolution_service}.
 
 \section{Example: Reconcile Mission Telemetry (SCN-04)}
 \label{sec:fcis_example_reconciliation}
@@ -932,76 +1170,144 @@ A CLI handler follows the same pattern: parse arguments, call \texttt{service.re
 \section{Recommended Package Layout}
 \label{sec:fcis_package_layout}
 
-FCIS benefits from explicit package boundaries. The invariant is always: \texttt{core} must not depend on delivery, infrastructure, or persistence types.
+FCIS benefits from explicit package boundaries that mirror the architecture metaphor. The solution uses \textbf{two top-level packages}: \texttt{core} for pure logic and shared domain records, and \texttt{shell} for everything impure. The invariant is always: \texttt{core} must not depend on \texttt{shell}.
 
-\subsection{Simple Layout: Core and Delivery}
+\subsection{Simple Layout: Core and Shell}
 \label{sec:fcis_package_layout_simple}
 
-Stage one maps cleanly to three roots: \texttt{core}, \texttt{presentation}, and \texttt{persistence}. Controllers in \texttt{presentation} call the core and infrastructure directly.
+Stage one splits the tree into \texttt{core} and \texttt{shell}. Under \texttt{core}, \texttt{domain} holds the value types from Chapter~\ref{ch:hexagonal} (\texttt{Sensor}, \texttt{Location}, and related records); \texttt{triangulation} and \texttt{telemetry} hold the functional cores from this chapter. Under \texttt{shell}, \texttt{presentation} hosts Web controllers and API DTOs; \texttt{persistence} and \texttt{infrastructure} host database access and sensor drivers. Controllers call the core and shell collaborators directly.
 
-\needspace{16\baselineskip}
+\needspace{20\baselineskip}
 \begin{figure}[htbp]
 \centering
 \begin{minipage}{0.85\textwidth}
+\setlength{\DTbaselineskip}{10pt}
+\DTsetlength{0.2em}{0.8em}{0.2em}{0.4pt}{1.6pt}
 \dirtree{%
 .1 \foldericon\ com.abyssalwatch/.
 .2 \foldericon\ core/.
+.3 \foldericon\ domain/.
+.4 \fileicon\ Sensor.java.
+.4 \fileicon\ SensorId.java.
+.4 \fileicon\ SensorType.java.
+.4 \fileicon\ Location.java.
+.4 \fileicon\ Latitude.java.
+.4 \fileicon\ Longitude.java.
 .3 \foldericon\ triangulation/.
 .4 \fileicon\ KaijuPositionEstimator.java.
 .4 \fileicon\ AnnularSector.java.
+.4 \fileicon\ SensorReading.java.
+.4 \fileicon\ TriangulationInput.java.
 .3 \foldericon\ telemetry/.
 .4 \fileicon\ TelemetryReconciler.java.
 .4 \fileicon\ ReconciledTelemetry.java.
 .4 \fileicon\ ObservationSnapshot.java.
-.2 \foldericon\ presentation/.
-.3 \foldericon\ web/.
-.4 \fileicon\ TriangulationController.java.
-.4 \fileicon\ MissionTelemetryController.java.
-.2 \foldericon\ persistence/.
-.3 \fileicon\ JdbcObservationDao.java.
-.3 \fileicon\ JdbcSensorDao.java.
+.4 \fileicon\ ReconciliationPolicy.java.
+.2 \foldericon\ shell/.
+.3 \foldericon\ presentation/.
+.4 \foldericon\ web/.
+.5 \fileicon\ TriangulationController.java.
+.5 \fileicon\ MissionTelemetryController.java.
+.5 \fileicon\ TriangulationRequest.java.
+.5 \fileicon\ EstimatedArea.java.
+.5 \fileicon\ ReconcileTelemetryRequest.java.
+.3 \foldericon\ persistence/.
+.4 \fileicon\ SensorRepository.java.
+.4 \fileicon\ JdbcSensorRepository.java.
+.4 \fileicon\ ObservationDao.java.
+.4 \fileicon\ JdbcObservationDao.java.
+.4 \foldericon\ entities/.
+.5 \fileicon\ ObservationEntity.java.
+.3 \foldericon\ infrastructure/.
+.4 \foldericon\ sensordrivers/.
+.5 \fileicon\ SensorDriver.java.
+.5 \fileicon\ SensorDriverFactory.java.
+.5 \fileicon\ AcousticSensorDriver.java.
+.5 \fileicon\ RadiationSensorDriver.java.
+.5 \fileicon\ ThermalSensorDriver.java.
 }
 \end{minipage}
-\caption{Simple FCIS layout: core plus delivery controllers with direct infrastructure access.}
+\caption{Simple FCIS layout: \texttt{core} and \texttt{shell} with presentation, persistence, and infrastructure.}
 \label{fig:fcis_package_layout_simple}
 \end{figure}
 
-In this layout, map \texttt{ObservationEntity} to \texttt{ObservationSnapshot} in the controller before calling \texttt{TelemetryReconciler}. \texttt{Sensor} records and driver polling stay in the controller for SCN-03.
+Figure~\ref{fig:fcis_package_layout_simple} maps onto the two examples in this chapter:
+\begin{itemize}
+    \item \textbf{SCN-03:} \texttt{shell.presentation.web.TriangulationController} loads sensors through \texttt{shell.persistence}, polls via \texttt{shell.infrastructure.sensordrivers}, assembles \texttt{TriangulationInput}, then calls \texttt{core.triangulation}.
+    \item \textbf{SCN-04:} \texttt{shell.presentation.web.MissionTelemetryController} reads through \texttt{ObservationDao} and \texttt{DockUploadReader} (when added), maps to \texttt{ObservationSnapshot}, then calls \texttt{core.telemetry}.
+\end{itemize}
 
-\subsection{Evolved Layout: Delivery, Service, and Infrastructure}
+API request and response types (\texttt{TriangulationRequest}, \texttt{EstimatedArea}, \texttt{ReconcileTelemetryRequest}) belong in \texttt{shell.presentation.web} with the controllers that use them---not in \texttt{core} or \texttt{core.domain}. If many delivery adapters later share the same HTTP contracts, you can extract a \texttt{shell.dtos} or root \texttt{dtos} package as in Chapter~\ref{ch:three_layered}; the simple layout keeps them beside the controllers.
+
+Dependencies should form a one-way graph:
+\begin{itemize}
+    \item \texttt{shell} (any sub-package) may depend on \texttt{core},
+    \item \texttt{shell.persistence} and \texttt{shell.infrastructure} may depend on \texttt{core.domain} when mapping storage rows or wire data to records,
+    \item \texttt{core.triangulation} and \texttt{core.telemetry} depend on \texttt{core.domain} and on each other only through value types---never on \texttt{shell},
+    \item \texttt{core} must not import \texttt{shell}.
+\end{itemize}
+
+Compared to Chapter~\ref{ch:hexagonal}: hexagonal \texttt{domain/} becomes \texttt{core/domain/}; use-case logic moves from \texttt{application/services} into \texttt{core/triangulation} and \texttt{core/telemetry}; outbound persistence and sensor adapters live under \texttt{shell/persistence} and \texttt{shell/infrastructure/sensordrivers}; inbound Web adapters map to \texttt{shell/presentation/web}.
+
+\subsection{Evolved Layout: Shell with Application and Delivery}
 \label{sec:fcis_package_layout_evolved}
 
-After Section~\ref{sec:fcis_evolution_service}, add \texttt{application} for orchestration services and move persistence and file readers under \texttt{infrastructure}. Delivery adapters stay thin.
+After Section~\ref{sec:fcis_evolution_service}, impure code stays under \texttt{shell} but gains an \texttt{application} sub-package for shared orchestration. \texttt{presentation} becomes \texttt{delivery} (thin entry points); persistence and file readers move under \texttt{shell.infrastructure}. The \texttt{core} tree is \textbf{unchanged}.
 
-\needspace{16\baselineskip}
+\needspace{20\baselineskip}
 \begin{figure}[htbp]
 \centering
 \begin{minipage}{0.85\textwidth}
+\setlength{\DTbaselineskip}{10pt}
+\DTsetlength{0.2em}{0.8em}{0.2em}{0.4pt}{1.6pt}
 \dirtree{%
 .1 \foldericon\ com.abyssalwatch/.
 .2 \foldericon\ core/.
+.3 \foldericon\ domain/.
+.4 \fileicon\ Sensor.java.
+.4 \fileicon\ Location.java.
+.3 \foldericon\ triangulation/.
+.4 \fileicon\ KaijuPositionEstimator.java.
+.4 \fileicon\ AnnularSector.java.
+.4 \fileicon\ SensorReading.java.
+.4 \fileicon\ TriangulationInput.java.
 .3 \foldericon\ telemetry/.
 .4 \fileicon\ TelemetryReconciler.java.
-.2 \foldericon\ application/.
-.3 \foldericon\ telemetry/.
-.4 \fileicon\ ReconcileMissionTelemetryService.java.
-.2 \foldericon\ delivery/.
-.3 \foldericon\ web/.
-.4 \fileicon\ MissionTelemetryController.java.
-.3 \foldericon\ cli/.
-.4 \fileicon\ ReconcileTelemetryCommand.java.
-.2 \foldericon\ infrastructure/.
-.3 \foldericon\ persistence/.
-.4 \fileicon\ JdbcObservationDao.java.
-.3 \foldericon\ files/.
-.4 \fileicon\ DockUploadReader.java.
+.4 \fileicon\ ObservationSnapshot.java.
+.2 \foldericon\ shell/.
+.3 \foldericon\ application/.
+.4 \foldericon\ triangulation/.
+.5 \fileicon\ TriangulateKaijuPositionService.java.
+.4 \foldericon\ telemetry/.
+.5 \fileicon\ ReconcileMissionTelemetryService.java.
+.3 \foldericon\ delivery/.
+.4 \foldericon\ web/.
+.5 \fileicon\ TriangulationController.java.
+.5 \fileicon\ MissionTelemetryController.java.
+.5 \fileicon\ TriangulationRequest.java.
+.5 \fileicon\ EstimatedArea.java.
+.5 \fileicon\ ReconcileTelemetryRequest.java.
+.4 \foldericon\ cli/.
+.5 \fileicon\ ReconcileTelemetryCommand.java.
+.3 \foldericon\ infrastructure/.
+.4 \foldericon\ persistence/.
+.5 \fileicon\ JdbcSensorRepository.java.
+.5 \fileicon\ JdbcObservationDao.java.
+.5 \foldericon\ entities/.
+.6 \fileicon\ ObservationEntity.java.
+.4 \foldericon\ sensordrivers/.
+.5 \fileicon\ SensorDriver.java.
+.5 \fileicon\ SensorDriverFactory.java.
+.5 \fileicon\ AcousticSensorDriver.java.
+.4 \foldericon\ files/.
+.5 \fileicon\ DockUploadReader.java.
 }
 \end{minipage}
-\caption{Evolved FCIS layout: delivery, application service, and infrastructure.}
+\caption{Evolved FCIS layout: \texttt{core} unchanged; \texttt{shell} with application, delivery, and infrastructure.}
 \label{fig:fcis_package_layout_evolved}
 \end{figure}
 
-Here the entity-to-snapshot mapping moves to the application service boundary. Delivery only maps HTTP or CLI types to service parameters.
+Entity-to-snapshot mapping and the imperative sandwich move to \texttt{shell.application}; \texttt{shell.delivery} maps HTTP or CLI types to service parameters only. API DTOs move with the controllers from \texttt{shell.presentation.web} to \texttt{shell.delivery.web}. \texttt{KaijuPositionEstimator} and \texttt{TelemetryReconciler} are identical to stage one (Section~\ref{sec:fcis_evolution_pure_unchanged}). SCN-03 promotes to \texttt{TriangulateKaijuPositionService} the same way SCN-04 promotes to \texttt{ReconcileMissionTelemetryService}.
 
 \section{Testing the Functional Core}
 \label{sec:fcis_testing}
@@ -1116,7 +1422,7 @@ Finally, some mistakes come from structure without discipline:
     \item and applying FCIS to every class uniformly instead of focusing on calculation-heavy areas.
 \end{itemize}
 
-Most mistakes boil down to the same rule: the core must be honest and pure; the shell owns the messy world. When that holds, both Abyssal Watch examples in this chapter stay easy to evolve---deduplication rules in \texttt{TelemetryReconciler}, better fusion in \texttt{KaijuPositionEstimator}, without rewiring the ocean.
+Most mistakes boil down to the same rule: the core must be honest and pure; the shell owns the messy world. When that holds, both Abyssal Watch examples in this chapter stay easy to evolve---deduplication rules in \texttt{TelemetryReconciler}, sector conversion and fusion in \texttt{KaijuPositionEstimator}, without rewiring the ocean.
 
 \needspace{8\baselineskip}
 \subsection{Closing Thoughts}
