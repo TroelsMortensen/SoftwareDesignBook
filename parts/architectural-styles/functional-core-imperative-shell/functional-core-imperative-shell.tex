@@ -449,6 +449,8 @@ Before looking at code, here is the full imperative sandwich. Indentation shows 
 
 The poll loop correlates readings to sensors \textbf{structurally}---one \texttt{TriangulationInput} per sensor---so the core never performs a separate join in this example. If sensors and readings were produced separately (parallel polling or asynchronous callbacks), the shell would join them by \texttt{SensorId} before calling the core; if join rules later grow beyond a simple map lookup, that pairing could move into a pure \texttt{assembleInputs} helper without changing \texttt{toAnnularSectors} or \texttt{estimateArea}. Per-sensor uncertainties (terrain, degradation, or different hardware generations) are stored on each \texttt{Sensor} entity from Chapter~\ref{ch:hexagonal}; two sensors of the same type can therefore produce different sector shapes.
 
+\todo{Create package diagram for the upcoming example}
+
 \subsection{Functional Core: KaijuPositionEstimator}
 \label{sec:fcis_triangulation_core}
 
@@ -563,7 +565,7 @@ private static AnnularSector toAnnularSector(
 \captionof{codesnippet}{\texttt{toAnnularSector} helper}
 \label{lst:fcis-kaiju-estimator-to-annular-sector}
 
-Fusion of sectors into a polygon is the second core step. Production code would \textbf{intersect} the annular sectors (Figure~\ref{fig:annular-sector-triangulation} in Chapter~\ref{ch:hexagonal}) and return the vertices of the overlap region. We omit that mathematics on purpose: clipping curved sectors on a sphere is a chapter of its own and would distract from FCIS. Code snippet~\ref{lst:fcis-kaiju-estimator-estimate-area} therefore stands in for fusion with a minimal stub.
+Fusion of sectors into a polygon is the second core step. Production code would \textbf{intersect} the annular sectors (Figure~\ref{fig:annular-sector-triangulation} in Chapter~\ref{ch:hexagonal}) and return the vertices of the overlap region. I omit that mathematics on purpose: clipping curved sectors on a sphere is a chapter of its own and would distract from FCIS. Code snippet~\ref{lst:fcis-kaiju-estimator-estimate-area} therefore stands in for fusion with a minimal stub.
 
 \needspace{16\baselineskip}
 \begin{ridercode}{Java}
@@ -603,14 +605,14 @@ private static Location centrePoint(AnnularSector sector)
 \captionof{codesnippet}{\texttt{centrePoint} helper}
 \label{lst:fcis-kaiju-estimator-centre-point}
 
-Together, Code snippets~\ref{lst:fcis-kaiju-estimator-types}--\ref{lst:fcis-kaiju-estimator-centre-point} form the functional core. The stub does \textbf{not} approximate intersection faithfully: it maps each sector to a single point along the bearing and collects distinct results. That is not a realistic search area, and it ignores angular spread in the fusion step. Treat it as scaffolding for tests and package boundaries---the book is about architecture, not computational geometry---but the \textit{boundary} is real: no database, no sensor driver, no logging. Production code would replace the body of \texttt{estimateArea} with a proper intersection algorithm while keeping both signatures and the \texttt{List<Location>} contract unchanged.
+Together, Code snippets~\ref{lst:fcis-kaiju-estimator-types} through \ref{lst:fcis-kaiju-estimator-centre-point} form the functional core. The stub does \textbf{not} approximate intersection faithfully: it maps each sector to a single point along the bearing and collects distinct results. That is not a realistic search area, and it ignores angular spread in the fusion step. Treat it as scaffolding for tests and package boundaries---the book is about architecture, not computational geometry---but the \textit{boundary} is real: no database, no sensor driver, no logging. Production code would replace the body of \texttt{estimateArea} with a proper intersection algorithm while keeping both signatures and the \texttt{List<Location>} contract unchanged.
 
 \subsection{Imperative Shell: TriangulationController}
 \label{sec:fcis_triangulation_shell}
 
-For a single Web API entry point, the controller is the imperative shell. It lives under \texttt{com.abyssalwatch.shell.presentation.web} and injects infrastructure collaborators directly---a deliberate simplification for stage one. The shell steps from Section~\ref{sec:fcis_triangulation_flow} map directly onto this class; a JavaFX button handler could follow the same sandwich shape. Drivers return \texttt{SensorReading} values only---unlike the hexagonal chapter's \texttt{SensorDriver.poll(Location)}, which returned \texttt{AnnularSector} directly.
+For a single Web API entry point, the controller is the imperative shell. It lives under \texttt{com.abyssalwatch.shell.presentation.web} and injects infrastructure collaborators directly---a deliberate simplification for stage one. The shell steps from Section~\ref{sec:fcis_triangulation_flow} map directly onto this class; a JavaFX button handler could follow the same sandwich shape. Drivers return \texttt{SensorReading} values only---unlike the hexagonal chapter's \texttt{SensorDriver.poll(Location)}, which returned \texttt{AnnularSector} directly. Code snippet~\ref{lst:fcis-triangulate-controller-class} shows the class shell and constructor wiring.
 
-\needspace{32\baselineskip}
+\needspace{18\baselineskip}
 \begin{ridercode}{Java}
 @RestController
 @RequestMapping("/triangulation")
@@ -627,138 +629,175 @@ public final class TriangulationController
         this.sensorRepository = sensorRepository;
         this.sensorDriverFactory = sensorDriverFactory;
     }
-
-    @PostMapping
-    public EstimatedArea triangulate(
-        @RequestBody TriangulationRequest request
-    )
-    {
-        List<Sensor> sensors =
-            sensorRepository.findAllByCircle(
-                request.location(),
-                request.radius()
-            );
-
-        List<TriangulationInput> inputs =
-            pollSensors(sensors, request.location());
-
-        List<AnnularSector> sectors =
-            KaijuPositionEstimator.toAnnularSectors(inputs);
-
-        List<Location> polygon =
-            KaijuPositionEstimator.estimateArea(sectors);
-
-        return new EstimatedArea(polygon);
-    }
-
-    private List<TriangulationInput> pollSensors(
-        List<Sensor> sensors,
-        Location target
-    )
-    {
-        List<TriangulationInput> inputs = new ArrayList<>();
-
-        for (Sensor sensor : sensors)
-        {
-            SensorDriver driver =
-                sensorDriverFactory.create(sensor.type());
-
-            SensorReading reading =
-                driver.poll(sensor, target);
-
-            inputs.add(
-                TriangulationInput.from(sensor, reading)
-            );
-        }
-
-        return List.copyOf(inputs);
-    }
+    // methods follow in subsequent snippets
 }
 \end{ridercode}
-\captionof{codesnippet}{\texttt{TriangulationController} as imperative shell}
-\label{lst:fcis-triangulate-shell}
+\captionof{codesnippet}{\texttt{TriangulationController} dependencies and constructor}
+\label{lst:fcis-triangulate-controller-class}
 
-Read the endpoint top to bottom as an imperative sandwich: \texttt{findAllByCircle} and \texttt{pollSensors} are reads that assemble \texttt{TriangulationInput} values; \texttt{toAnnularSectors} and \texttt{estimateArea} are the pure compute steps; returning \texttt{EstimatedArea} is the response to the caller (persisting the estimate, if needed, would be another shell concern).
+The \texttt{triangulate} endpoint in Code snippet~\ref{lst:fcis-triangulate-controller-triangulate} orchestrates the use case: it loads sensors in the given radius, delegates to the shell helper \texttt{pollSensors}, calls the functional core, and returns an \texttt{EstimatedArea}.
+
+\needspace{23\baselineskip}
+\begin{ridercode}{Java}
+@PostMapping
+public EstimatedArea triangulate(
+    @RequestBody TriangulationRequest request
+)
+{
+    List<Sensor> sensors =
+        sensorRepository.findAllByCircle(
+            request.location(),
+            request.radius()
+        );
+
+    List<TriangulationInput> inputs =
+        pollSensors(sensors, request.location());
+
+    // call to functional core
+    List<AnnularSector> sectors =
+        KaijuPositionEstimator.toAnnularSectors(inputs);
+
+    // call to functional core
+    List<Location> polygon =
+        KaijuPositionEstimator.estimateArea(sectors);
+
+    return new EstimatedArea(polygon);
+}
+\end{ridercode}
+\captionof{codesnippet}{\texttt{triangulate} endpoint orchestration}
+\label{lst:fcis-triangulate-controller-triangulate}
+
+Read the endpoint top to bottom as an imperative sandwich: \texttt{findAllByCircle} and \texttt{pollSensors} are reads that assemble \texttt{TriangulationInput} values; \texttt{toAnnularSectors} and \texttt{estimateArea} are the pure compute steps; returning \texttt{EstimatedArea} is the response to the caller (persisting the estimate, if needed, would be another shell concern). The \texttt{pollSensors} helper in Code snippet~\ref{lst:fcis-triangulate-controller-poll-sensors} creates a driver per sensor, polls for a \texttt{SensorReading}, and converts each pair to a \texttt{TriangulationInput}.
+
+\needspace{18\baselineskip}
+\begin{ridercode}{Java}
+private List<TriangulationInput> pollSensors(
+    List<Sensor> sensors,
+    Location target
+)
+{
+    List<TriangulationInput> inputs = new ArrayList<>();
+
+    for (Sensor sensor : sensors)
+    {
+        SensorDriver driver =
+            sensorDriverFactory.create(sensor.type());
+
+        SensorReading reading =
+            driver.poll(sensor, target);
+
+        inputs.add(
+            TriangulationInput.from(sensor, reading)
+        );
+    }
+
+    return List.copyOf(inputs);
+}
+\end{ridercode}
+\captionof{codesnippet}{\texttt{pollSensors} helper}
+\label{lst:fcis-triangulate-controller-poll-sensors}
+
+Together, Code snippets~\ref{lst:fcis-triangulate-controller-class} -- \ref{lst:fcis-triangulate-controller-poll-sensors} form the full controller class.
 
 \subsection{Testing the Core}
 \label{sec:fcis_triangulation_test}
 
-Tests target the core directly. Conversion and fusion can be tested independently---no \texttt{SensorRepository} or \texttt{SensorDriver} fake is required.
+Tests target the core directly. Conversion and fusion can be tested independently; no \texttt{SensorRepository} or \texttt{SensorDriver} fake is required.
 
-\needspace{32\baselineskip}
+\needspace{28\baselineskip}
 \begin{ridercode}{Java}
-class KaijuPositionEstimatorTest
+@Test
+void toAnnularSectors_withKnownInput_producesExpectedSector()
 {
-    @Test
-    void toAnnularSectors_withKnownInput_producesExpectedSector()
-    {
-        Location origin = new Location(
-            new Latitude(0.0),
-            new Longitude(0.0)
+    Location origin = new Location(
+        new Latitude(0.0),
+        new Longitude(0.0)
+    );
+
+    TriangulationInput input = new TriangulationInput(
+        origin,
+        10.0,
+        5.0,
+        45.0,
+        150.0
+    );
+
+    List<AnnularSector> sectors =
+        KaijuPositionEstimator.toAnnularSectors(
+            List.of(input)
         );
 
-        TriangulationInput input = new TriangulationInput(
-            origin,
-            10.0,
-            5.0,
-            45.0,
-            150.0
-        );
+    assertEquals(1, sectors.size());
 
-        List<AnnularSector> sectors =
-            KaijuPositionEstimator.toAnnularSectors(
-                List.of(input)
-            );
+    AnnularSector sector = sectors.get(0);
 
-        assertEquals(1, sectors.size());
+    assertEquals(
+        140.0,
+        sector.minDistanceMetres(),
+        0.001
+    );
+    assertEquals(
+        160.0,
+        sector.maxDistanceMetres(),
+        0.001
+    );
+    assertEquals(
+        5.0,
+        sector.spreadDegrees(),
+        0.001
+    );
+}
+    // further tests follow in subsequent snippets
+\end{ridercode}
+\captionof{codesnippet}{\texttt{toAnnularSectors} unit test without mocks}
+\label{lst:fcis-triangulation-test-to-annular-sectors}
 
-        AnnularSector sector = sectors.get(0);
-        assertEquals(140.0, sector.minDistanceMetres(), 0.001);
-        assertEquals(160.0, sector.maxDistanceMetres(), 0.001);
-        assertEquals(5.0, sector.spreadDegrees(), 0.001);
-    }
+The fusion step can be exercised the same way. Code snippet~\ref{lst:fcis-triangulation-test-estimate-area} builds three sectors with a small helper and asserts that \texttt{estimateArea} returns a non-empty polygon.
 
-    @Test
-    void estimateArea_withThreeSectors_returnsNonEmptyPolygon()
-    {
-        Location origin = new Location(
-            new Latitude(0.0),
-            new Longitude(0.0)
-        );
+\needspace{22\baselineskip}
+\begin{ridercode}{Java}
+@Test
+void estimateArea_withThreeSectors_returnsNonEmptyPolygon()
+{
+    Location origin = new Location(
+        new Latitude(0.0),
+        new Longitude(0.0)
+    );
 
-        List<AnnularSector> sectors = List.of(
-            sector(origin, 45.0, 100.0, 200.0),
-            sector(origin, 90.0, 100.0, 200.0),
-            sector(origin, 135.0, 100.0, 200.0)
-        );
+    List<AnnularSector> sectors = List.of(
+        sectorFrom(origin, 45.0, 100.0, 200.0),
+        sectorFrom(origin, 90.0, 100.0, 200.0),
+        sectorFrom(origin, 135.0, 100.0, 200.0)
+    );
 
-        List<Location> polygon =
-            KaijuPositionEstimator.estimateArea(sectors);
+    List<Location> polygon =
+        KaijuPositionEstimator.estimateArea(sectors);
 
-        assertFalse(polygon.isEmpty());
-    }
+    assertFalse(polygon.isEmpty());
+}
 
-    private static AnnularSector sector(
-        Location sensor,
-        double bearing,
-        double minDist,
-        double maxDist
-    )
-    {
-        return new AnnularSector(
-            sensor,
-            bearing,
-            minDist,
-            maxDist,
-            5.0
-        );
-    }
+private static AnnularSector sectorFrom(
+    Location sensor,
+    double bearing,
+    double minDist,
+    double maxDist
+)
+{
+    return new AnnularSector(
+        sensor,
+        bearing,
+        minDist,
+        maxDist,
+        5.0
+    );
 }
 \end{ridercode}
-\captionof{codesnippet}{Unit tests for \texttt{KaijuPositionEstimator} without mocks}
-\label{lst:fcis-triangulation-test}
+\captionof{codesnippet}{\texttt{estimateArea} unit test and \texttt{sectorFrom} helper}
+\label{lst:fcis-triangulation-test-estimate-area}
 
-If sector-conversion rules change---new weighting for thermal sensors, for example---you edit \texttt{toAnnularSectors} and its tests. If fusion rules change, you edit \texttt{estimateArea}. Sensor driver protocols can change independently in the controller. When a CLI batch job also needs coordinate lock, extract the sandwich into a service as in Section~\ref{sec:fcis_evolution_service}.
+Together, Code snippets~\ref{lst:fcis-triangulation-test-to-annular-sectors} and~\ref{lst:fcis-triangulation-test-estimate-area} form the full test class.
+
+If sector-conversion rules change (new weighting for thermal sensors, for example) you edit \texttt{toAnnularSectors} and its tests. If fusion rules change, you edit \texttt{estimateArea}. Sensor driver protocols can change independently in the controller. When a CLI batch job also needs coordinate lock, extract the sandwich into a service as in Section~\ref{sec:fcis_evolution_service}.
 
 \section{Example: Reconcile Mission Telemetry (SCN-04)}
 \label{sec:fcis_example_reconciliation}
@@ -1390,7 +1429,7 @@ Functional Core, Imperative Shell is a deliberate way to spend a little structur
 
 When the investment fits the problem, FCIS delivers:
 \begin{itemize}
-    \item \textbf{Fast rule tests:} complex logic runs in unit tests without mocks, as in Code snippets~\ref{lst:fcis-triangulation-test} and~\ref{lst:fcis-reconciliation-test},
+    \item \textbf{Fast rule tests:} complex logic runs in unit tests without mocks, as in Code snippets~\ref{lst:fcis-triangulation-test-to-annular-sectors},~\ref{lst:fcis-triangulation-test-estimate-area}, and~\ref{lst:fcis-reconciliation-test},
     \item \textbf{Maintainability:} business rule changes concentrate in \texttt{core} packages, away from JDBC and HTTP,
     \item \textbf{Readability:} the imperative sandwich makes read-compute-write explicit, as in Figure~\ref{fig:fcis_imperative_sandwich},
     \item \textbf{Concurrency safety:} pure cores avoid shared mutable state during calculation,
