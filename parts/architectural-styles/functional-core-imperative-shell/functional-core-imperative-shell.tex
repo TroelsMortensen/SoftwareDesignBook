@@ -456,16 +456,33 @@ We place pure types and logic under \texttt{com.abyssalwatch.core.triangulation}
     \item \textbf{SensorReading:} the raw hardware output.
     \item \textbf{TriangulationInput:} bundles a reading with the sensor metadata the geometry needs.
     \item \textbf{AnnularSector:} describes one sensor's uncertain region.
-    \item \textbf{KaijuPositionEstimator:} exposes two honest entry points matching the core steps from Section~\ref{sec:fcis_triangulation_flow}.
+    \item \textbf{KaijuPositionEstimator:} the class exposes two honest entry points matching the core steps from Section~\ref{sec:fcis_triangulation_flow}.
 \end{itemize}
 
-\needspace{28\baselineskip}
+Code snippet~\ref{lst:fcis-kaiju-estimator-types} introduces the value types; \texttt{KaijuPositionEstimator} itself is shown in six further snippets.
+
+\needspace{12\baselineskip}
 \begin{ridercode}{Java}
 public record SensorReading(
     double bearingDegrees,
     double distanceMetres
 ){}
 
+public record AnnularSector(
+    Location sensorLocation,
+    double bearingDegrees,
+    double minDistanceMetres,
+    double maxDistanceMetres,
+    double spreadDegrees
+){}
+\end{ridercode}
+\captionof{codesnippet}{Triangulation value types \texttt{SensorReading} and \texttt{AnnularSector}}
+\label{lst:fcis-kaiju-estimator-types}
+
+\texttt{TriangulationInput} bundles a reading with the sensor metadata the geometry needs; Code snippet~\ref{lst:fcis-kaiju-estimator-triangulation-input} shows the record and its assembly factory, i.e. a function that creates a new \texttt{TriangulationInput} from a \texttt{Sensor} and a \texttt{SensorReading}.
+
+\needspace{18\baselineskip}
+\begin{ridercode}{Java}
 public record TriangulationInput(
     Location sensorLocation,
     double uncertaintyRadius,
@@ -488,79 +505,102 @@ public record TriangulationInput(
         );
     }
 }
+\end{ridercode}
+\captionof{codesnippet}{\texttt{TriangulationInput} and \texttt{from} factory}
+\label{lst:fcis-kaiju-estimator-triangulation-input}
 
-public record AnnularSector(
-    Location sensorLocation,
-    double bearingDegrees,
-    double minDistanceMetres,
-    double maxDistanceMetres,
-    double spreadDegrees
-)
-{
-}
+The \texttt{KaijuPositionEstimator} class in code snippet~\ref{lst:fcis-kaiju-estimator-class} is a module that contains the functional core. It has a private constructor, to prevent it from being instantiated, and a static method for each entry point.
 
+\needspace{10\baselineskip}
+\begin{ridercode}{Java}
 public final class KaijuPositionEstimator
 {
     private KaijuPositionEstimator()
     {
     }
+    // methods follow in subsequent snippets
+}
+\end{ridercode}
+\captionof{codesnippet}{\texttt{KaijuPositionEstimator} module shell}
+\label{lst:fcis-kaiju-estimator-class}
 
-    public static List<AnnularSector> toAnnularSectors(
-        List<TriangulationInput> inputs
-    )
-    {
-        return inputs.stream()
-            .map(KaijuPositionEstimator::toAnnularSector)
-            .toList();
-    }
+The first function is \texttt{toAnnularSectors} in code snippet~\ref{lst:fcis-kaiju-estimator-to-annular-sectors}, which converts a list of \texttt{TriangulationInput} objects into a list of \texttt{AnnularSector} objects. It uses the private helper \texttt{toAnnularSector} in code snippet~\ref{lst:fcis-kaiju-estimator-to-annular-sector} to convert each \texttt{TriangulationInput} to an \texttt{AnnularSector}.
 
-    public static List<Location> estimateArea(
-        List<AnnularSector> sectors
-    )
-    {
-        if (sectors.isEmpty())
-        {
-            return List.of();
-        }
+\needspace{10\baselineskip}
+\begin{ridercode}{Java}
+public static List<AnnularSector> toAnnularSectors(
+    List<TriangulationInput> inputs
+)
+{
+    return inputs.stream()
+        .map(KaijuPositionEstimator::toAnnularSector)
+        .toList();
+}
+\end{ridercode}
+\captionof{codesnippet}{\texttt{toAnnularSectors} entry point}
+\label{lst:fcis-kaiju-estimator-to-annular-sectors}
 
-        // Simplified stub: real fusion would intersect sectors.
-        return sectors.stream()
+Each input is converted to an \texttt{AnnularSector} in the private helper in Code snippet~\ref{lst:fcis-kaiju-estimator-to-annular-sector}. An annular sector is a circular region with a minimum and maximum distance from the sensor location, and a bearing angle. It is therefore defined by the sensor location, the bearing angle, the minimum distance, the maximum distance, and the spread angle.
+
+\needspace{14\baselineskip}
+\begin{ridercode}{Java}
+private static AnnularSector toAnnularSector(
+    TriangulationInput input
+)
+{
+    return new AnnularSector(
+        input.sensorLocation(), // the location of the sensor
+        input.bearingDegrees(), // the bearing of the sensor
+        input.distanceMetres() - input.uncertaintyRadius(),
+        input.distanceMetres() + input.uncertaintyRadius(),
+        input.uncertaintyAngle()
+    );
+}
+\end{ridercode}
+\captionof{codesnippet}{\texttt{toAnnularSector} helper}
+\label{lst:fcis-kaiju-estimator-to-annular-sector}
+
+Fusion of sectors into a polygon is the second core step; Code snippet~\ref{lst:fcis-kaiju-estimator-estimate-area} shows the public entry point.
+
+\needspace{16\baselineskip}
+\begin{ridercode}{Java}
+public static List<Location> estimateArea(
+    List<AnnularSector> sectors
+)
+{
+    // Simplified stub: real fusion would intersect sectors.
+    return sectors.isEmpty()
+        ? List.of()
+        : sectors.stream()
             .map(KaijuPositionEstimator::centrePoint)
             .distinct()
             .toList();
-    }
-
-    private static AnnularSector toAnnularSector(
-        TriangulationInput input
-    )
-    {
-        return new AnnularSector(
-            input.sensorLocation(),
-            input.bearingDegrees(),
-            input.distanceMetres() - input.uncertaintyRadius(),
-            input.distanceMetres() + input.uncertaintyRadius(),
-            input.uncertaintyAngle()
-        );
-    }
-
-    private static Location centrePoint(AnnularSector sector)
-    {
-        double midDistance =
-            (sector.minDistanceMetres()
-                + sector.maxDistanceMetres()) / 2.0;
-
-        return Geo.offset(
-            sector.sensorLocation(),
-            sector.bearingDegrees(),
-            midDistance
-        );
-    }
 }
 \end{ridercode}
-\captionof{codesnippet}{\texttt{KaijuPositionEstimator} functional core (sector conversion and fusion)}
-\label{lst:fcis-kaiju-position-estimator}
+\captionof{codesnippet}{\texttt{estimateArea} entry point (fusion stub)}
+\label{lst:fcis-kaiju-estimator-estimate-area}
 
-The implementation is deliberately a stub---the book is about architecture, not computational geometry---but the \textit{boundary} is real: no database, no sensor driver, no logging. Production code would replace the body of \texttt{estimateArea} with a proper intersection algorithm while keeping both signatures unchanged.
+The stub uses a centre point per sector; Code snippet~\ref{lst:fcis-kaiju-estimator-centre-point} shows that helper.
+
+\needspace{12\baselineskip}
+\begin{ridercode}{Java}
+private static Location centrePoint(AnnularSector sector)
+{
+    double midDistance =
+        (sector.minDistanceMetres()
+            + sector.maxDistanceMetres()) / 2.0;
+
+    return Geo.offset(
+        sector.sensorLocation(),
+        sector.bearingDegrees(),
+        midDistance
+    );
+}
+\end{ridercode}
+\captionof{codesnippet}{\texttt{centrePoint} helper}
+\label{lst:fcis-kaiju-estimator-centre-point}
+
+Together, Code snippets~\ref{lst:fcis-kaiju-estimator-types}--\ref{lst:fcis-kaiju-estimator-centre-point} form the functional core. The implementation is deliberately a stub---the book is about architecture, not computational geometry---but the \textit{boundary} is real: no database, no sensor driver, no logging. Production code would replace the body of \texttt{estimateArea} with a proper intersection algorithm while keeping both signatures unchanged.
 
 \subsection{Imperative Shell: TriangulationController}
 \label{sec:fcis_triangulation_shell}
