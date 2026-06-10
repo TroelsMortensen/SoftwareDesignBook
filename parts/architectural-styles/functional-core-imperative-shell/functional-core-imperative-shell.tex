@@ -380,6 +380,8 @@ This example revisits the triangulation use case from Chapter~\ref{ch:hexagonal}
 
 In the hexagonal chapter, code snippet~\ref{lst:triangulate-service-triangulate} shows the triangulation service; ports and adapters framed the problem, but annular-sector conversion was implied inside drivers and fusion math remained a private stub inside \texttt{TriangulateKaijuPositionService}. Here we start \textbf{one level simpler}: extract both steps into \texttt{KaijuPositionEstimator} and let a \texttt{TriangulationController} act as the imperative shell. Section~\ref{sec:fcis_evolution_service} explains when to promote the same pattern into a dedicated service.
 
+We do \textbf{not} implement sector intersection or polygon clipping in this chapter. The fusion step is a placeholder so we can focus on the functional core and imperative shell split. The real geometry is described in Chapter~\ref{ch:hexagonal}; here we keep the same method signatures and data shapes only.
+
 \subsection{Use Case Summary}
 \label{sec:fcis_triangulation_use_case}
 
@@ -496,6 +498,7 @@ public record TriangulationInput(
         SensorReading reading
     )
     {
+        // convert sensor and reading to triangulation input
         return new TriangulationInput(
             sensor.location(),
             sensor.uncertaintyRadius(),
@@ -560,7 +563,7 @@ private static AnnularSector toAnnularSector(
 \captionof{codesnippet}{\texttt{toAnnularSector} helper}
 \label{lst:fcis-kaiju-estimator-to-annular-sector}
 
-Fusion of sectors into a polygon is the second core step; Code snippet~\ref{lst:fcis-kaiju-estimator-estimate-area} shows the public entry point.
+Fusion of sectors into a polygon is the second core step. Production code would \textbf{intersect} the annular sectors (Figure~\ref{fig:annular-sector-triangulation} in Chapter~\ref{ch:hexagonal}) and return the vertices of the overlap region. We omit that mathematics on purpose: clipping curved sectors on a sphere is a chapter of its own and would distract from FCIS. Code snippet~\ref{lst:fcis-kaiju-estimator-estimate-area} therefore stands in for fusion with a minimal stub.
 
 \needspace{16\baselineskip}
 \begin{ridercode}{Java}
@@ -568,7 +571,7 @@ public static List<Location> estimateArea(
     List<AnnularSector> sectors
 )
 {
-    // Simplified stub: real fusion would intersect sectors.
+    // Pedagogical stub only -- not real sector intersection.
     return sectors.isEmpty()
         ? List.of()
         : sectors.stream()
@@ -600,7 +603,7 @@ private static Location centrePoint(AnnularSector sector)
 \captionof{codesnippet}{\texttt{centrePoint} helper}
 \label{lst:fcis-kaiju-estimator-centre-point}
 
-Together, Code snippets~\ref{lst:fcis-kaiju-estimator-types}--\ref{lst:fcis-kaiju-estimator-centre-point} form the functional core. The implementation is deliberately a stub---the book is about architecture, not computational geometry---but the \textit{boundary} is real: no database, no sensor driver, no logging. Production code would replace the body of \texttt{estimateArea} with a proper intersection algorithm while keeping both signatures unchanged.
+Together, Code snippets~\ref{lst:fcis-kaiju-estimator-types}--\ref{lst:fcis-kaiju-estimator-centre-point} form the functional core. The stub does \textbf{not} approximate intersection faithfully: it maps each sector to a single point along the bearing and collects distinct results. That is not a realistic search area, and it ignores angular spread in the fusion step. Treat it as scaffolding for tests and package boundaries---the book is about architecture, not computational geometry---but the \textit{boundary} is real: no database, no sensor driver, no logging. Production code would replace the body of \texttt{estimateArea} with a proper intersection algorithm while keeping both signatures and the \texttt{List<Location>} contract unchanged.
 
 \subsection{Imperative Shell: TriangulationController}
 \label{sec:fcis_triangulation_shell}
