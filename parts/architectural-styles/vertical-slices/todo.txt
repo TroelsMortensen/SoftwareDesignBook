@@ -1,0 +1,6 @@
+Vsa. 
+Start ekstremt. Database og feature folders. Hver feature har egne models osv. Evolution baseret på problemer. 
+- svær
+Duplikering af models. 
+Duplikering af db access. 
+Testability er problematisk uden interfaces, osv. 

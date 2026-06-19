@@ -1,0 +1,27 @@
+Udled fire rings, tidligt i kapitlet:
+
+Infrastructure. 
+Use case handlers. 
+---
+Functions. -> Vi tager methods ud af objects, i FP, for ikke at modificere state. 
+Anemic domain model. 
+
+
+De fleste systemer har brug for at kunne modtage requests eller inout, eg button click eller http requests. Og der bliver returneret et result. Displays sta on screen, or return an http response. 
+
+Most systems need a seconds ry way to interact with the outside world. Output result, write to db or file, send emails, etc. And the need to pull in information, read from db or file, request whatever from external Web apis, etc. 
+We have seen this before, in hex, clean, etc. 
+This is the imperativ shell. We could divider it in two. 
+Driven vs driving. Order ing a veer at the bar and getting it, vs getting the bartender to give a beer to the handsome person over there, or buying a round for every one, or playing every ones tab or whatever, ie not really getting a result other than success or failure. 
+
+Step 2,Many systems model the domain.functional languages often have extra tools (d u) to help. So we need a domain. 
+
+And then executing the logic. Finishing the functional core. 
+
+Extra step, use case handlers, when needed. 
+
+Several diagram. 
+
+Every action has a reaction. Every request has a response. 
+
+I find it hard to imagine a system which is not interact ed with. And, sinilarly, it must produce some output, display data, return data, or just a success/failre response. 

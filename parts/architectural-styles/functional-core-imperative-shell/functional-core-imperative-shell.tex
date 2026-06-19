@@ -244,6 +244,90 @@ Java is not a functional language, but FCIS maps cleanly onto familiar tools:
 \end{itemize}
 The rest of this chapter applies these rules to two Abyssal Watch use cases.
 
+\section{Deriving the Functional Core, Imperative Shell Architecture}
+\label{sec:fcis_deriving_architecture}
+
+In this section, we will derive the FCIS architecture, at a conceptual level. I present two different structures, and explain the reasoning behind them. We can diagram the ideas in several ways, and typically the onion is used. Rings with rings inside.
+
+The structure is similar to other previously shown architectures, and needs to cover similar responsibilities: receiving input, initiating output, the business logic and the domain model. It is presented as an onion, to indicate the flow of dependencies. The primary difference to other architectures is the functional approach to the business logic.
+
+\subsection{Receiving input}
+Just about any system needs to be poked, one way or another. It needs to handle the click of a button, or the request of an API. This is interactions with the outside world, it cannot be functionally pure, and so it belongs in the imperative shell.
+
+\needspace{12\baselineskip}
+\tododiagram{Add getting input ring in the center of the imperative shell}
+\begin{figure}[htbp]
+\centering
+\diagramplaceholder{Outer ring, the imperative shell}
+\caption{The ring represents the part of the system that is responsible for getting input.}
+\label{fig:fcis_getting_input}
+\end{figure}
+
+\subsection{Initiating input and output}
+And regularly a system needs to initiate interaction with the outside world, such as sending an email, reading from a file, writing to a database, etc. This is also interactions with the outside world, and so it belongs in the imperative shell. We can therefore split the shell into two halves.
+
+\needspace{12\baselineskip}
+\tododiagram{Add giving output ring in the center of the imperative shell}
+\begin{figure}[htbp]
+\centering
+\diagramplaceholder{Here the shell is split into two halves}
+\caption{Splitting the shell into two halves.}
+\label{fig:fcis_giving_output}
+\end{figure}
+
+\subsection{The business logic}
+The business logic is the core of the system. It is expressed as pure functions, and so it belongs in the functional core. Similar to previously explained architectures, the point here is to keep the business logic separate from the infrastructure and the outside world.
+
+We symbolize the business logic as a circle inside the imperative shell.
+
+\needspace{12\baselineskip}
+\tododiagram{Add business logic ring in the center of the imperative shell}
+\begin{figure}[htbp]
+\centering
+\diagramplaceholder{The business logic is represented as a circle inside the imperative shell.}
+\caption{The business logic is represented as a circle inside the imperative shell.}
+\label{fig:fcis_business_logic}
+\end{figure}
+
+\subsection{The domain model}
+The domain model is the data of the system. You know about this concept already, I am sure. But, an important difference is the that the domain model is \textit{anemic}. There is no behaviour on the model classes, they are just data. Behaviour are expressed as pure functions in the functional core.
+
+The functions operate on the domain model, and return new domain, updated models. We symbolize the domain model as a circle inside the functional core, to indicate it has no dependencies on anything else.
+
+\needspace{12\baselineskip}
+\tododiagram{Add dm ring in the center of the functional core}
+\begin{figure}[htbp]
+\centering
+\diagramplaceholder{The domain model is represented as a circle inside the functional core.}
+\caption{The domain model is represented as a circle inside the functional core.}
+\label{fig:fcis_domain_model}
+\end{figure}
+
+\subsection{Use case layer}
+I put this part last, as it is not strictly necessary, but sometimes it might be useful.
+
+So far it is assumed that the imperative shell handles orchestration of the use cases, and thereby interact with the functions in the core. Such calls to the core are then placed, for example, in the controller endpoints, or JavaFX actions.
+
+The problem arises, if we wish to be able to activate use cases in multiple different ways. For example, we might want to activate a use case from a Web API, a JavaFX action, a CLI command, or a batch job. The result would to copy the functional core orchestration logic into each of these entry points. We do not want this duplication of logic.
+
+The solution, then, is to intruce a use case layer. For each use case, the layer exposes a single function, that is responsible for orchestrating the use case. This function is then called from the entry points.
+
+The imperative shell uses the use case layer, and the use case layer uses the functions. This new layer must therefore be placed in between. 
+
+\needspace{12\baselineskip}
+\tododiagram{Add use case layer ring in the center of the imperative shell}
+\begin{figure}[htbp]
+\centering
+\diagramplaceholder{The use case layer is represented as a circle inside the imperative shell.}
+\caption{The use case layer is represented as a circle inside the imperative shell.}
+\label{fig:fcis_use_case_layer}
+\end{figure}
+
+This layer may increase testability of a full single use case, as you would probably otherwise need copy the use case orchestration logic from each entry point into your unit test.
+
+I recommend to not strictly add this extra layer, unless you know it is actually necessary, i.e. you have multiple entry points for the same use case, or you find your business logic hard to unit test in isolation. Otherwise, it just adds complexity.
+
+
 \section{Why We Use Functional Core, Imperative Shell}
 \label{sec:fcis_why}
 
@@ -318,10 +402,10 @@ Figure~\ref{fig:fcis_imperative_sandwich} summarises the pattern. In the simple 
 \label{sec:fcis_sandwich_pseudocode}
 
 The following pseudocode (adapted from common FCIS presentations) shows the rhythm for processing an order status. The Java examples later follow the same three steps.
+First, here is the imperative shell, where we put database access and other I/O:
 
 \needspace{14\baselineskip}
 \begin{ridercode}{Java}
-// Imperative shell
 void processOrder(OrderId orderId)
 {
     // Imperative: read data from the database
@@ -336,8 +420,14 @@ void processOrder(OrderId orderId)
     // Imperative: write the result back to the database
     db.updateStatus(orderId, newStatus);
 }
+\end{ridercode}
+\captionof{codesnippet}{Imperative sandwich in pseudocode, the imperative shell}
+\label{lst:fcis-sandwich-imperative-shell}
 
-// Functional core
+And here is the functional core, where we put the business logic, as pure functions:
+
+\needspace{10\baselineskip}
+\begin{ridercode}{Java}
 OrderStatus calculateNextStatus(
     OrderStatus status,
     double amount
@@ -349,7 +439,7 @@ OrderStatus calculateNextStatus(
 }
 \end{ridercode}
 \captionof{codesnippet}{Imperative sandwich in pseudocode}
-\label{lst:fcis-sandwich-pseudocode}
+\label{lst:fcis-sandwich-functional-core}
 
 Prefer simple records that the core can treat as dumb data.\autocite{fritzscheFcis} The shell is responsible for mapping from persistence entities and framework types into those records.
 
@@ -381,6 +471,11 @@ This example revisits the triangulation use case from Chapter~\ref{ch:hexagonal}
 In the hexagonal chapter, code snippet~\ref{lst:triangulate-service-triangulate} shows the triangulation service; ports and adapters framed the problem, but annular-sector conversion was implied inside drivers and fusion math remained a private stub inside \texttt{TriangulateKaijuPositionService}. Here we start \textbf{one level simpler}: extract both steps into \texttt{KaijuPositionEstimator} and let a \texttt{TriangulationController} act as the imperative shell. Section~\ref{sec:fcis_evolution_service} explains when to promote the same pattern into a dedicated service.
 
 We do \textbf{not} implement sector intersection or polygon clipping in this chapter. The fusion step is a placeholder so we can focus on the functional core and imperative shell split. The real geometry is described in Chapter~\ref{ch:hexagonal}; here we keep the same method signatures and data shapes only.
+
+\subsection{Deriving the Architecture}
+
+Here I want to introduce the architecture, step by step. \todo{fill this out, see the todo for inspiration}
+
 
 \subsection{Use Case Summary}
 \label{sec:fcis_triangulation_use_case}
