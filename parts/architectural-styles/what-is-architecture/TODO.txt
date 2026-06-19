@@ -1,4 +1,6 @@
 snak om hvad arkitektur er.
+- dependency management
+- code organization
 
 Nævn at man har moduler og packages, men jeg primært viser eksempler med packages.
 

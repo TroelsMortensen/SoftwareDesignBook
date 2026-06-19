@@ -263,7 +263,7 @@ Just about any system needs to be poked, one way or another. It needs to handle 
 \label{fig:fcis_getting_input}
 \end{figure}
 
-\subsection{Initiating input and output}
+\subsection{Reading and writing data}
 And regularly a system needs to initiate interaction with the outside world, such as sending an email, reading from a file, writing to a database, etc. This is also interactions with the outside world, and so it belongs in the imperative shell. We can therefore split the shell into two halves.
 
 \needspace{12\baselineskip}
@@ -290,7 +290,10 @@ We symbolize the business logic as a circle inside the imperative shell.
 \end{figure}
 
 \subsection{The domain model}
-The domain model is the data of the system. You know about this concept already, I am sure. But, an important difference is the that the domain model is \textit{anemic}. There is no behaviour on the model classes, they are just data. Behaviour are expressed as pure functions in the functional core.
+The domain model is the data of the system. You know about this concept already, I am sure. But, an important difference is the that the domain model is \textit{anemic}, when applying functional programming principles. There is no behaviour on the model classes, they are just data. Behaviour are expressed as pure functions in the functional core.
+
+Something else, you may not be used to, is how expressive functional languages often are, in expressing domain models and concepts. In Java, you typically use classes and objects to express domain models. But, in functional languages, you often use records, descriminated unions \todoextref{add reference to descriminated unions} and pattern matching to express domain models. This is a very powerful way to express domain models, and it is often more concise and expressive than using classes and objects.
+Java \textit{is} catching up, with its sealed interfaces. Similarly, C\# is also continuously introducing more functional concepts.
 
 The functions operate on the domain model, and return new domain, updated models. We symbolize the domain model as a circle inside the functional core, to indicate it has no dependencies on anything else.
 
@@ -312,7 +315,13 @@ The problem arises, if we wish to be able to activate use cases in multiple diff
 
 The solution, then, is to intruce a use case layer. For each use case, the layer exposes a single function, that is responsible for orchestrating the use case. This function is then called from the entry points.
 
-The imperative shell uses the use case layer, and the use case layer uses the functions. This new layer must therefore be placed in between. 
+The imperative shell uses the use case layer, and the use case layer uses the functions. This new layer must therefore be placed in between. Is it part of the shell or the core? You can actually go either way, and it is a matter of preference.
+
+If you want it pure, you have to retrieve all data in the shell, and pass it to the use case layer. This make it easier to test the entire use case in isolation, as you do not need to mock the I/O. However, you may not always find this easy to do, as many use cases may require multiple interactions with the outside world. E.g. load entity x, verify it before loading entity y, etc. Furthermore, you are putting more work on the entry points in the shell, which would have to be duplicated to other entry points of the same use case.
+
+If you accept it to be impure, you can make the use case layer responsible for handling all I/O, which makes it part of the shell. This is more difficult to test, as you need to mock the I/O. However, you are now putting \textit{less} work on the entry points in the shell. All they have to do, is call the use case layer function, and passing in minimal data, as the use case layer will handle the rest.
+
+This is a trade-off, and you have to decide which one you prefer. 
 
 \needspace{12\baselineskip}
 \tododiagram{Add use case layer ring in the center of the imperative shell}
@@ -323,58 +332,17 @@ The imperative shell uses the use case layer, and the use case layer uses the fu
 \label{fig:fcis_use_case_layer}
 \end{figure}
 
-This layer may increase testability of a full single use case, as you would probably otherwise need copy the use case orchestration logic from each entry point into your unit test.
 
-I recommend to not strictly add this extra layer, unless you know it is actually necessary, i.e. you have multiple entry points for the same use case, or you find your business logic hard to unit test in isolation. Otherwise, it just adds complexity.
-
-
-\section{Why We Use Functional Core, Imperative Shell}
-\label{sec:fcis_why}
-
-\subsection{Testability Without Mocks}
-\label{sec:fcis_why_testability}
-
-The main payoff is \textbf{fast, focused unit tests}. When business rules live in pure functions, tests pass plain data structures in and assert on returned values. You do not need fake databases, stubbed HTTP clients, or mocked repositories to verify scoring logic or geometric fusion. Integration tests still matter for the shell---wiring, SQL, and transaction boundaries---but the expensive, branching logic is already proven in isolation.
-
-\subsection{Clear Separation of Concerns}
-\label{sec:fcis_why_separation}
-
-FCIS forces a repeatable shape: \textbf{read} data, \textbf{compute} a result, \textbf{write} or publish. That read-compute-write rhythm matches how we describe use cases to non-developers (``load the readings, figure out where the Kaiju is, store the estimate'') and matches how we draw sequence diagrams. When calculation is buried inside DAO callbacks or controller actions, the story is harder to follow and harder to change.
-
-\subsection{Safer Concurrency}
-\label{sec:fcis_why_concurrency}
-
-Pure functions do not share mutable state. If the core only transforms immutable values, you can call it from multiple threads without locks, and you can parallelise independent calculations when needed. The shell still coordinates I/O and transactions; the core stays embarrassingly parallel friendly.
-
-Whenever you start your journey on functional programming, this argument will be highlighted. Concurrency is easier with immutable data.
-
-\medskip
-
-I just have never really had this problem. Almost none of my code has state shared between threads. I load data, modify it, save it back. No shared state between multiple threads.
-
-I think a better argument is that your code is easier to reason about, when you no that your data is "safe". It is never changed, only created. You don't have to worry about passing in a record to a function, and it being changed by the function. This has been highlighted by Zoran Horvat, in one of his YouTube videos. One day I might find the link to the video, and add it here. He made a very compelling argument for this.
-
-\subsection{Relationship to Other Architectural Styles}
-\label{sec:fcis_why_other_styles}
-
-FCIS complements other styles taught in this book:
-\begin{itemize}
-    \item In \textbf{two-layered architecture} (Chapter~\ref{ch:2_layered}), business logic often lives in controllers. FCIS extracts that logic into a testable core while the controller remains the imperative shell---at least at first.
-    \item In \textbf{three-layered architecture} (Chapter~\ref{ch:three_layered}), thin controllers delegate to services such as \texttt{ConfirmKaijuDetectionService}. That service layer is the \textbf{evolved} FCIS shell I introduce later in Section~\ref{sec:fcis_evolution_service}.
-    \item In \textbf{hexagonal architecture} (Chapter~\ref{ch:hexagonal}), delivery and infrastructure adapters define \textit{where} technology plugs in; FCIS defines \textit{what} must stay pure inside the orchestration path.
-    \item FCIS does not require a service class or port interfaces on day one. A minimal adoption is one extracted pure class and a slimmer controller method.
-\end{itemize}
-
-As you can see, most architectural styles can adopt the principles of FCIS. It is not a new thing, it is just a way to structure your code, to make it easier to test, and to make it easier to reason about.
+I recommend to not strictly just adding this extra layerby default, unless you know it is actually necessary, i.e. you have multiple entry points for the same use case, or you find your business logic hard to unit test in isolation, without having to spin up the web api, or other entry points. Otherwise, it just adds complexity.
 
 \section{The Impurim Sandwich}
 \label{sec:fcis_imperative_sandwich}
 
 The \textbf{impurim sandwich} or \textbf{impureim sandwhich} (notice the extra "e") is the request-level flow that FCIS encourages:\autocite{seemannFcis,googleFcis2025}
 \begin{enumerate}
-    \item \textbf{Read (imperative):} the shell fetches data from databases, APIs, sensors, or user input.
+    \item \textbf{Read (imperative/impure):} the shell fetches data from databases, APIs, sensors, or user input.
     \item \textbf{Compute (functional/pure):} the shell passes plain data into the core; the core returns a new value with no side effects.
-    \item \textbf{Write (imperative):} the shell persists results, sends responses, publishes events, or triggers hardware.
+    \item \textbf{Write (imperative/impure):} the shell persists results, sends responses, publishes events, or triggers hardware.
 \end{enumerate}
 The imperative layers are the bread; the pure core is the filling, making this a "sandwich" of impure-pure-impure. Keep the bread thin and the filling rich.
 
@@ -387,21 +355,13 @@ The imperative layers are the bread; the pure core is the filling, making this a
 \label{fig:fcis_imperative_sandwich}
 \end{figure}
 
-Figure~\ref{fig:fcis_imperative_sandwich} summarises the pattern. In the simple two-layer form described next, the ``shell'' is the delivery layer---a controller, gui action, or event handler. Compare that to a \textbf{fat controller} where calculation is interleaved with SQL and mapping: the same use case works, but tests must mimic the world to reach the logic.
-
-\needspace{10\baselineskip}
-\tododiagram{fat service vs imperative sandwich side by side}
-\begin{figure}[htbp]
-\centering
-\diagramplaceholder{left: interleaved I/O and logic in one service; right: thin shell around pure core}
-\caption{Fat service versus imperative sandwich structure (diagram to be added).}
-\label{fig:fcis_fat_vs_sandwich}
-\end{figure}
+Figure~\ref{fig:fcis_imperative_sandwich} summarises the pattern. 
 
 \subsection{Sandwich in Pseudocode}
 \label{sec:fcis_sandwich_pseudocode}
 
-The following pseudocode (adapted from common FCIS presentations) shows the rhythm for processing an order status. The Java examples later follow the same three steps.
+The following simple code snippet in code snippet~\ref{lst:fcis-sandwich-imperative-shell} (adapted from common FCIS presentations) shows the rhythm for processing an order status. The Java examples later follow the same three steps.
+
 First, here is the imperative shell, where we put database access and other I/O:
 
 \needspace{14\baselineskip}
@@ -424,7 +384,7 @@ void processOrder(OrderId orderId)
 \captionof{codesnippet}{Imperative sandwich in pseudocode, the imperative shell}
 \label{lst:fcis-sandwich-imperative-shell}
 
-And here is the functional core, where we put the business logic, as pure functions:
+And here in code snippet~\ref{lst:fcis-sandwich-functional-core} is the functional core, where we put the business logic, as pure functions:
 
 \needspace{10\baselineskip}
 \begin{ridercode}{Java}
@@ -443,6 +403,48 @@ OrderStatus calculateNextStatus(
 
 Prefer simple records that the core can treat as dumb data.\autocite{fritzscheFcis} The shell is responsible for mapping from persistence entities and framework types into those records.
 
+
+\section{Why We Use Functional Core, Imperative Shell}
+\label{sec:fcis_why}
+
+\subsection{Testability Without Mocks}
+\label{sec:fcis_why_testability}
+
+The main payoff is \textbf{fast, focused unit tests}. When business rules live in pure functions, tests pass plain data structures in and assert on returned equally plain data structures. This mathematical approach to functions is simple and straight forward. You do not need fake databases, stubbed HTTP clients, or mocked repositories to verify scoring logic or geometric fusion. Integration tests still matter for the shell---wiring, SQL, and transaction boundaries---but the complex decision logic is already proven in isolation.
+
+\subsection{Clear Separation of Concerns}
+\label{sec:fcis_why_separation}
+
+FCIS forces a repeatable shape: \textbf{read} data, \textbf{compute} a result, \textbf{write} or publish. That read-compute-write rhythm matches how we describe use cases to non-developers (``load the readings, figure out where the Kaiju is, store the estimate'') and matches how we draw sequence diagrams. When calculation is buried inside objects mutating their private state, DAO callbacks, controller actions, the story is harder to follow and harder to change.
+
+\subsection{Safer Concurrency}
+\label{sec:fcis_why_concurrency}
+
+Pure functions do not share mutable state. If the core only transforms immutable values, you can call it from multiple threads without locks, and you can parallelise independent calculations when needed. The shell still coordinates I/O and transactions; the core stays conveniently parallel friendly.
+
+Whenever you start your journey on functional programming, this argument will be highlighted. Concurrency is easier with immutable data.
+
+\medskip
+
+Now, a disclaimer:I just have never really had this problem. Almost none of my code has state shared between threads. I load data, modify it, save it back. No shared state between multiple threads.
+
+I think a better argument for immutability is that your code is easier to reason about, when you know that your data is "safe". It is never changed, only created. You don't have to worry about passing in a record to a function, and it being changed by that function. This has been highlighted by Zoran Horvat, in one of his YouTube videos. One day I might find the link to the video, and add it here. He made a very compelling argument with great examples for this.
+
+\subsection{Relationship to Other Architectural Styles}
+\label{sec:fcis_why_other_styles}
+
+FCIS complements other styles taught in this book. As you have probably noticed, we use the same onion shape again. You could start with any of the other styles, and then apply FCIS principles to it, or refactor existing business logic into pure functions.
+\begin{itemize}
+    \item In \textbf{two-layered architecture} (Chapter~\ref{ch:2_layered}), business logic often lives in controllers. FCIS extracts that logic into a testable core while the controller remains the imperative shell---at least at first.
+    \item In \textbf{three-layered architecture} (Chapter~\ref{ch:three_layered}), thin controllers delegate to services such as \texttt{ConfirmKaijuDetectionService}. That service layer is the \textbf{expanded} FCIS shell, now including a use case layer, I introduced previously in Section~\ref{sec:fcis_use_case_layer}.
+    \item In \textbf{hexagonal architecture} (Chapter~\ref{ch:hexagonal}), delivery and infrastructure adapters define \textit{where} technology plugs in; FCIS defines \textit{what} must stay pure inside the orchestration path. Your application core may still have use case layers, but you change your domain model to a functional one, and introduce a layer in between of functions.
+    \item FCIS does not require a service class or port interfaces on day one. A minimal adoption is one extracted pure class and a slimmer controller method.
+\end{itemize}
+
+As you can see, most architectural styles can adopt the principles of FCIS. It is not a new thing, it is just a way to structure your code, by applying functional programming principles, to make it easier to test, and to make it easier to reason about.
+
+
+
 \section{Starting Simple: Two Layers}
 \label{sec:fcis_two_layers}
 
@@ -457,11 +459,13 @@ FCIS does not require a service class on day one. When a use case has \textbf{on
 \label{fig:fcis_two_layers}
 \end{figure}
 
-Figure~\ref{fig:fcis_two_layers} shows the starting point for this chapter. The delivery class may inject DAOs, sensor drivers, or file readers directly. That couples infrastructure to the entry point, which is acceptable for a small system with one way to trigger each use case. What matters is that \textbf{calculation} lives in the core, not that every folder name is perfect.
+Figure~\ref{fig:fcis_two_layers} shows the starting point for this chapter. The delivery class containing the entry point may receive DAOs, sensor drivers, or file readers directly. That couples infrastructure to the entry point, which is acceptable for a small system with one way to trigger each use case. What matters is that \textbf{calculation} lives in the core, not that every folder name is perfect.
+
+Initially, this "core" may even just be pure functions in the same file. In Java, it would be private, static methods. You \textit{can} just keep it simple, and only refactor it into a separate class, when you feel the need.
 
 This is an improvement over the fat-controller risk from Chapter~\ref{ch:2_layered}: the controller may still own I/O, but it delegates rules and transformations to honest pure functions. Sensor polling, JDBC, and HTTP response mapping are shell work regardless of whether they sit in a controller or a service.
 
-When the same behaviour must be reachable from a Web API, a CLI job, and a GUI button, we promote the sandwich into a shared \textbf{application service} and thin out the delivery adapters. Section~\ref{sec:fcis_evolution_service} shows that step using SCN-04.
+When the same behaviour must be reachable from a Web API, a CLI job, and a GUI button, we promote the sandwich into a shared \textbf{application service}, i.e. use case layer, and thin out the entry points. Section~\ref{sec:fcis_evolution_service} shows that step using SCN-04.
 
 \section{Example: Triangulate Kaiju Position (SCN-03)}
 \label{sec:fcis_example_triangulation}
@@ -542,12 +546,28 @@ Before looking at code, here is the full imperative sandwich. Indentation shows 
     \end{itemize}
 \end{itemize}
 
-The poll loop correlates readings to sensors \textbf{structurally}---one \texttt{TriangulationInput} per sensor---so the core never performs a separate join in this example. If sensors and readings were produced separately (parallel polling or asynchronous callbacks), the shell would join them by \texttt{SensorId} before calling the core; if join rules later grow beyond a simple map lookup, that pairing could move into a pure \texttt{assembleInputs} helper without changing \texttt{toAnnularSectors} or \texttt{estimateArea}. Per-sensor uncertainties (terrain, degradation, or different hardware generations) are stored on each \texttt{Sensor} entity from Chapter~\ref{ch:hexagonal}; two sensors of the same type can therefore produce different sector shapes.
+The poll loop correlates readings to sensors \textbf{structurally} (one \texttt{TriangulationInput} per sensor) so the core never performs a separate join in this example. If sensors and readings were produced separately (parallel polling or asynchronous callbacks), the shell would join them by \texttt{SensorId} before calling the core; if join rules later grow beyond a simple map lookup, that pairing could move into a pure \texttt{assembleInputs} helper without changing \texttt{toAnnularSectors} or \texttt{estimateArea}. Per-sensor uncertainties (terrain, degradation, or different hardware generations) are stored on each \texttt{Sensor} entity from Chapter~\ref{ch:hexagonal}; two sensors of the same type can therefore produce different sector shapes.
 
 \todo{Create package diagram for the upcoming example}
 
+\subsection{Package Layout}
+
+There really is no strict way to organize your code and packages here. The point is more about separating your code into shell and core, less about \textit{where} the code is placed. You can obviously do in the usual layers, i.e. a package per area of responsibility. You could have a package for your functions, and another for your domain model. Alternatively, behaviour is ofte considered part of the domain, and you could put functions together with the domain entity, they operate on. This may leave you with some cross-cutting functions, which are hard to place, and are then just dumped in a "utils" or "common" package.
+
+Alternatively, functions are split into the use case, they belong to, and the domain model remains in a separate package.
+
+I do recommend separating the shell into two parts: driving and driven adapters. Or, if you skipped the hexagonal chapter, one package for the entry points, and another package for the functions responsible for reaching out of the system, i.e. database-interaction, sending emails, etc.
+
+Use cases? A separate layer? Perhaps. You can certainly also apply some kind of vertical slice architecture, or feature folders. This would put the use case handlers with the activating entry point.
+
+So many options, what to choose?
+
+I had plans for a package layout diagram, as you have seen earlier in the book. But given the many options, I am not sure which to pick, or if I just include 7 different diagrams. You have seen how other architectures suggests package layouts, and you can use that as inspiration.
+
 \subsection{Functional Core: KaijuPositionEstimator}
 \label{sec:fcis_triangulation_core}
+
+Despite the vagueness about code organization in the previous section, I will just go with the package per layer approach.
 
 We place pure types and logic under \texttt{com.abyssalwatch.core.triangulation}. Shared records such as \texttt{Sensor} and \texttt{Location} live in \texttt{com.abyssalwatch.core.domain} (see Figure~\ref{fig:fcis_package_layout_simple}). 
 
@@ -578,9 +598,16 @@ public record AnnularSector(
 \captionof{codesnippet}{Triangulation value types \texttt{SensorReading} and \texttt{AnnularSector}}
 \label{lst:fcis-kaiju-estimator-types}
 
+I have kept the data classes simple. I \textit{could} introduce more specific types, like \texttt{Meter} or \texttt{Degree}. Such records would still just contain a single value of type double. So, why would we want this? It allows us to use the type system to express more precise intent. Notice how most values are just doubles. I dare say \texttt{SensorReading(Degree, Meter)} is clearer than \texttt{SensorReading(double, double)}.
+
+We can also add validation rules to the creation of the records, by using factory functions, and for example ensuring a \texttt{Meter} is always positive, or a \texttt{Degree} is between 0 and 360. 
+
+By just using doubles everywhere instead, I may accidentally pass in a negative distance, or I would potentially have to validate the value in many different places, whenever a \texttt{Meter} is used. Anyway...
+
 \texttt{TriangulationInput} bundles a reading with the sensor metadata the geometry needs; Code snippet~\ref{lst:fcis-kaiju-estimator-triangulation-input} shows the record and its assembly factory, i.e. a function that creates a new \texttt{TriangulationInput} from a \texttt{Sensor} and a \texttt{SensorReading}.
 
-\needspace{18\baselineskip}
+\needspace{20\baselineskip}
+\begin{minipage}{\linewidth}
 \begin{ridercode}{Java}
 public record TriangulationInput(
     Location sensorLocation,
@@ -608,6 +635,7 @@ public record TriangulationInput(
 \end{ridercode}
 \captionof{codesnippet}{\texttt{TriangulationInput} and \texttt{from} factory}
 \label{lst:fcis-kaiju-estimator-triangulation-input}
+\end{minipage}
 
 The \texttt{KaijuPositionEstimator} class in code snippet~\ref{lst:fcis-kaiju-estimator-class} is a module that contains the functional core. It has a private constructor, to prevent it from being instantiated, and a static method for each entry point.
 
