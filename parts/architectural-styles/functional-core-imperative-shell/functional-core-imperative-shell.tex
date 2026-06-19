@@ -637,7 +637,7 @@ public record TriangulationInput(
 \label{lst:fcis-kaiju-estimator-triangulation-input}
 \end{minipage}
 
-The \texttt{KaijuPositionEstimator} class in code snippet~\ref{lst:fcis-kaiju-estimator-class} is a module that contains the functional core. It has a private constructor, to prevent it from being instantiated, and a static method for each entry point.
+The \texttt{KaijuPositionEstimator} class in code snippet~\ref{lst:fcis-kaiju-estimator-class} is a module that contains the functional core. It has a private constructor, to prevent it from being instantiated, in an attempt to simulate a functional module, and a static method for each entry point.
 
 \needspace{10\baselineskip}
 \begin{ridercode}{Java}
@@ -688,7 +688,7 @@ private static AnnularSector toAnnularSector(
 \captionof{codesnippet}{\texttt{toAnnularSector} helper}
 \label{lst:fcis-kaiju-estimator-to-annular-sector}
 
-Fusion of sectors into a polygon is the second core step. Production code would \textbf{intersect} the annular sectors (Figure~\ref{fig:annular-sector-triangulation} in Chapter~\ref{ch:hexagonal}) and return the vertices of the overlap region. I omit that mathematics on purpose: clipping curved sectors on a sphere is a chapter of its own and would distract from FCIS. Code snippet~\ref{lst:fcis-kaiju-estimator-estimate-area} therefore stands in for fusion with a minimal stub.
+Fusion of sectors into a polygon is the second core step. Production code would \textbf{intersect} the annular sectors (Figure~\ref{fig:annular-sector-triangulation} in Chapter~\ref{ch:hexagonal}) and return the vertices of the overlap region. While this particular piece of computational geometry is undoubtedly interesting I omit that mathematics on purpose: clipping curved sectors on a sphere is a chapter of its own and would distract from FCIS. Code snippet~\ref{lst:fcis-kaiju-estimator-estimate-area} therefore stands in for fusion with a minimal stub, including a rather simplified calculation, a fairly rough estimation instead.
 
 \needspace{16\baselineskip}
 \begin{ridercode}{Java}
@@ -733,7 +733,34 @@ Together, Code snippets~\ref{lst:fcis-kaiju-estimator-types} through \ref{lst:fc
 \subsection{Imperative Shell: TriangulationController}
 \label{sec:fcis_triangulation_shell}
 
-For a single Web API entry point, the controller is the imperative shell. It lives under \texttt{com.abyssalwatch.shell.presentation.web} and injects infrastructure collaborators directly---a deliberate simplification for stage one. The shell steps from Section~\ref{sec:fcis_triangulation_flow} map directly onto this class; a JavaFX button handler could follow the same sandwich shape. Drivers return \texttt{SensorReading} values only---unlike the hexagonal chapter's \texttt{SensorDriver.poll(Location)}, which returned \texttt{AnnularSector} directly. Code snippet~\ref{lst:fcis-triangulate-controller-class} shows the class shell and constructor wiring.
+For a single Web API entry point, the controller is the imperative shell. It lives under \texttt{com.abyssalwatch.shell.presentation.web} and injects infrastructure collaborators directly, instead of relying on use case handlers or services---a deliberate simplification for stage one. 
+
+The shell steps from Section~\ref{sec:fcis_triangulation_flow} map directly onto this class; a JavaFX button handler could follow the same sandwich shape. Drivers return \texttt{SensorReading} values only. Code snippet~\ref{lst:fcis-triangulate-controller-class} shows the class shell and constructor wiring. 
+
+In this case I am still relying on interfaces being injected through the controller. However, if you were to take the functional approach further, you would instead inject functions. The repository is sort of a grouping of functions, so changing this would potentially require me to replace it with multiple injected functions. 
+
+The \texttt{SensorDriverFactory} interface, however, just declares a single method, and could easily be replaced with a function.
+
+In java, their way of allowing function parameters is unfortunately just by using a "functional interface", which is a interface with a single method. Other languages, like C\# or Kotlin, have proper function types. 
+
+\begin{tcolorbox}[
+    enhanced,
+    colback=blue!8,
+    colframe=blue!45,
+    boxrule=0.6pt,
+    arc=3pt,
+    left=10pt,
+    right=10pt,
+    top=6pt,
+    bottom=6pt,
+    width=0.6\textwidth,
+    halign=center,
+    center,
+  ]
+  {\LARGE\textbf{Buuh, Java!}}
+\end{tcolorbox}
+
+Here's the initial implementation of the controller, just sticking to interfaces for now.
 
 \needspace{18\baselineskip}
 \begin{ridercode}{Java}
@@ -758,7 +785,7 @@ public final class TriangulationController
 \captionof{codesnippet}{\texttt{TriangulationController} dependencies and constructor}
 \label{lst:fcis-triangulate-controller-class}
 
-The \texttt{triangulate} endpoint in Code snippet~\ref{lst:fcis-triangulate-controller-triangulate} orchestrates the use case: it loads sensors in the given radius, delegates to the shell helper \texttt{pollSensors}, calls the functional core, and returns an \texttt{EstimatedArea}.
+The \texttt{triangulate} endpoint in Code snippet~\ref{lst:fcis-triangulate-controller-triangulate} orchestrates the use case: it loads sensors in the given radius, delegates to the shell helper \texttt{pollSensors}, calls the functional core, and returns an \texttt{EstimatedArea}. This is the code you might want to instead put into a use case handler, or service, and call from the controller. But, I keep it simple for now.
 
 \needspace{23\baselineskip}
 \begin{ridercode}{Java}
@@ -790,7 +817,11 @@ public EstimatedArea triangulate(
 \captionof{codesnippet}{\texttt{triangulate} endpoint orchestration}
 \label{lst:fcis-triangulate-controller-triangulate}
 
-Read the endpoint top to bottom as an imperative sandwich: \texttt{findAllByCircle} and \texttt{pollSensors} are reads that assemble \texttt{TriangulationInput} values; \texttt{toAnnularSectors} and \texttt{estimateArea} are the pure compute steps; returning \texttt{EstimatedArea} is the response to the caller (persisting the estimate, if needed, would be another shell concern). The \texttt{pollSensors} helper in Code snippet~\ref{lst:fcis-triangulate-controller-poll-sensors} creates a driver per sensor, polls for a \texttt{SensorReading}, and converts each pair to a \texttt{TriangulationInput}.
+Read the endpoint top to bottom as an imperative sandwich: \texttt{findAllByCircle} and \texttt{pollSensors} are reads that assemble \texttt{TriangulationInput} values; \texttt{toAnnularSectors} and \texttt{estimateArea} are the pure compute steps; returning \texttt{EstimatedArea} is the response to the caller (persisting the estimate, if needed, would be another shell concern). 
+
+Often, entities are updated, and so the result of having the core calculate a new state of a record, would then be persisted. This is imperative shell work, and would clearly be the "lower piece of bread" in the sandwich. In the provided example, however, we are merely retrieving data, not mutating it.
+
+The \texttt{pollSensors} helper in Code snippet~\ref{lst:fcis-triangulate-controller-poll-sensors} creates a driver per sensor, polls for a \texttt{SensorReading}, and converts each pair to a \texttt{TriangulationInput}.
 
 \needspace{18\baselineskip}
 \begin{ridercode}{Java}
@@ -832,6 +863,7 @@ Tests target the core directly. Conversion and fusion can be tested independentl
 @Test
 void toAnnularSectors_withKnownInput_producesExpectedSector()
 {
+    // arrange
     Location origin = new Location(
         new Latitude(0.0),
         new Longitude(0.0)
@@ -845,11 +877,13 @@ void toAnnularSectors_withKnownInput_producesExpectedSector()
         150.0
     );
 
+    // act
     List<AnnularSector> sectors =
         KaijuPositionEstimator.toAnnularSectors(
             List.of(input)
         );
 
+    // assert
     assertEquals(1, sectors.size());
 
     AnnularSector sector = sectors.get(0);
@@ -875,18 +909,20 @@ void toAnnularSectors_withKnownInput_producesExpectedSector()
 \captionof{codesnippet}{\texttt{toAnnularSectors} unit test without mocks}
 \label{lst:fcis-triangulation-test-to-annular-sectors}
 
-The fusion step can be exercised the same way. Code snippet~\ref{lst:fcis-triangulation-test-estimate-area} builds three sectors with a small helper and asserts that \texttt{estimateArea} returns a non-empty polygon.
+The fusion step can be tested in the same way. Code snippet~\ref{lst:fcis-triangulation-test-estimate-area} builds three sectors with a small helper and asserts that \texttt{estimateArea} returns a non-empty polygon.
 
 \needspace{22\baselineskip}
 \begin{ridercode}{Java}
 @Test
 void estimateArea_withThreeSectors_returnsNonEmptyPolygon()
 {
+    // arrange
     Location origin = new Location(
         new Latitude(0.0),
         new Longitude(0.0)
     );
 
+    // act
     List<AnnularSector> sectors = List.of(
         sectorFrom(origin, 45.0, 100.0, 200.0),
         sectorFrom(origin, 90.0, 100.0, 200.0),
@@ -896,9 +932,11 @@ void estimateArea_withThreeSectors_returnsNonEmptyPolygon()
     List<Location> polygon =
         KaijuPositionEstimator.estimateArea(sectors);
 
+    // assert
     assertFalse(polygon.isEmpty());
 }
 
+// helper
 private static AnnularSector sectorFrom(
     Location sensor,
     double bearing,
@@ -925,7 +963,7 @@ If sector-conversion rules change (new weighting for thermal sensors, for exampl
 \section{Example: Reconcile Mission Telemetry (SCN-04)}
 \label{sec:fcis_example_reconciliation}
 
-This is our \textbf{new} example. Scout Vessel \texttt{S-402 ``Mantis''} had intermittent uplink during the \texttt{Retrieval} phase of a mission. Some observations synced over the air; the rest arrive when the vessel docks at the Command Carrier. Before the mission can move toward \texttt{Completed} (invariant INV-05), the system must produce one consistent observation timeline.
+This is our \textbf{new} example. Scout Vessel \texttt{S-402 ``Mantis''} had intermittent uplink during the \texttt{Retrieval} phase of a mission. The result is that not all data was synced over the air; the connection broke. The remaining data arrives when the vessel docks at the Command Carrier, and a physical connection is established, making the data transfer possible. Before the mission can move toward \texttt{Completed} (invariant INV-05), the system must produce one consistent observation timeline.
 
 That merge-and-deduplicate pipeline is ideal FCIS material: load both batches in the shell, reconcile in the core, persist the result in the shell.
 
@@ -953,129 +991,161 @@ Figure~\ref{fig:fcis_reconciliation_flow} shows the imperative sandwich: two rea
 \subsection{Functional Core: TelemetryReconciler}
 \label{sec:fcis_reconciliation_core}
 
-Core types live under \texttt{com.abyssalwatch.core.telemetry}. \texttt{ObservationSnapshot} is the immutable input shape; the shell maps JDBC entities and dock-upload records to snapshots before calling the core.
+Core types live under \texttt{com.abyssalwatch.core.telemetry}. \texttt{ObservationSnapshot} is the immutable input shape; the shell maps JDBC entities and dock-upload records to snapshots before calling the core. Code snippet~\ref{lst:fcis-reconciliation-types} introduces the value types; \texttt{TelemetryReconciler} itself is shown in four further snippets.
 
-\needspace{28\baselineskip}
+\needspace{16\baselineskip}
 \begin{ridercode}{Java}
 public record ObservationSnapshot(
     ObservationId id,
     Instant observedAt,
     SensorType sensorType,
     double signalStrength
-)
-{
-}
+){}
 
 public record ReconciliationPolicy(
     Duration duplicateWindow
-)
-{
-}
+){}
 
 public record ReconciledTelemetry(
     List<ObservationSnapshot> observations,
     int duplicateCount,
     double completenessRatio
-)
-{
-}
+){}
+\end{ridercode}
+\captionof{codesnippet}{Telemetry reconciliation value types}
+\label{lst:fcis-reconciliation-types}
 
+The \texttt{TelemetryReconciler} class in Code snippet~\ref{lst:fcis-reconciliation-class} is a module that contains the functional core. It has a private constructor, to prevent instantiation, and a static \texttt{merge} entry point.
+
+\needspace{10\baselineskip}
+\begin{ridercode}{Java}
 public final class TelemetryReconciler
 {
     private TelemetryReconciler()
     {
     }
-
-    public static ReconciledTelemetry merge(
-        List<ObservationSnapshot> alreadySynced,
-        List<ObservationSnapshot> dockUpload,
-        ReconciliationPolicy policy
-    )
-    {
-        List<ObservationSnapshot> combined =
-            new ArrayList<>(alreadySynced);
-        combined.addAll(dockUpload);
-
-        combined.sort(Comparator.comparing(
-            ObservationSnapshot::observedAt
-        ));
-
-        List<ObservationSnapshot> deduped =
-            deduplicate(combined, policy.duplicateWindow());
-
-        int duplicateCount =
-            combined.size() - deduped.size();
-
-        int expectedCount = combined.size();
-        double completeness = expectedCount == 0
-            ? 1.0
-            : (double) deduped.size() / expectedCount;
-
-        return new ReconciledTelemetry(
-            List.copyOf(deduped),
-            duplicateCount,
-            completeness
-        );
-    }
-
-    private static List<ObservationSnapshot> deduplicate(
-        List<ObservationSnapshot> sorted,
-        Duration window
-    )
-    {
-        List<ObservationSnapshot> result =
-            new ArrayList<>();
-
-        for (ObservationSnapshot current : sorted)
-        {
-            Optional<ObservationSnapshot> existing =
-                findDuplicate(result, current, window);
-
-            if (existing.isEmpty())
-            {
-                result.add(current);
-                continue;
-            }
-
-            if (current.signalStrength()
-                > existing.get().signalStrength())
-            {
-                result.remove(existing.get());
-                result.add(current);
-            }
-        }
-
-        return result;
-    }
-
-    private static Optional<ObservationSnapshot> findDuplicate(
-        List<ObservationSnapshot> kept,
-        ObservationSnapshot candidate,
-        Duration window
-    )
-    {
-        for (ObservationSnapshot other : kept)
-        {
-            boolean sameSensor = other.sensorType()
-                .equals(candidate.sensorType());
-
-            Duration gap = Duration.between(
-                other.observedAt(),
-                candidate.observedAt()
-            ).abs();
-
-            if (sameSensor && gap.compareTo(window) <= 0)
-            {
-                return Optional.of(other);
-            }
-        }
-
-        return Optional.empty();
-    }
+    // methods follow in subsequent snippets
 }
 \end{ridercode}
-\captionof{codesnippet}{\texttt{TelemetryReconciler} functional core}
-\label{lst:fcis-reconciliation-core}
+\captionof{codesnippet}{\texttt{TelemetryReconciler} module shell}
+\label{lst:fcis-reconciliation-class}
+
+The \texttt{merge} function in Code snippet~\ref{lst:fcis-reconciliation-merge} combines both batches, sorts by observation time, deduplicates within the configured window, and returns the reconciled result with duplicate and completeness metrics. It delegates deduplication to the private helper in Code snippet~\ref{lst:fcis-reconciliation-deduplicate}.
+
+\needspace{22\baselineskip}
+\begin{ridercode}{Java}
+public static ReconciledTelemetry merge(
+    List<ObservationSnapshot> alreadySynced,
+    List<ObservationSnapshot> dockUpload,
+    ReconciliationPolicy policy
+)
+{
+    List<ObservationSnapshot> combined =
+        new ArrayList<>(alreadySynced);
+    combined.addAll(dockUpload);
+
+    combined.sort(Comparator.comparing(
+        ObservationSnapshot::observedAt
+    ));
+
+    List<ObservationSnapshot> deduped =
+        deduplicate(combined, policy.duplicateWindow());
+
+    int duplicateCount =
+        combined.size() - deduped.size();
+
+    int expectedCount = combined.size();
+    double completeness;
+    if (expectedCount == 0)
+    {
+        completeness = 1.0;
+    }
+    else
+    {
+        completeness =
+            (double) deduped.size() / expectedCount;
+    }
+
+    return new ReconciledTelemetry(
+        List.copyOf(deduped),
+        duplicateCount,
+        completeness
+    );
+}
+\end{ridercode}
+\captionof{codesnippet}{\texttt{merge} entry point}
+\label{lst:fcis-reconciliation-merge}
+
+Code snippet~\ref{lst:fcis-reconciliation-deduplicate} walks the sorted list and keeps the stronger signal when two readings share a sensor type within the window. It uses \texttt{findDuplicate} from Code snippet~\ref{lst:fcis-reconciliation-find-duplicate} to locate a matching earlier observation.
+
+\needspace{18\baselineskip}
+\begin{ridercode}{Java}
+private static List<ObservationSnapshot> deduplicate(
+    List<ObservationSnapshot> sorted,
+    Duration window
+)
+{
+    List<ObservationSnapshot> result =
+        new ArrayList<>();
+
+    for (ObservationSnapshot current : sorted)
+    {
+        Optional<ObservationSnapshot> existing =
+            findDuplicate(result, current, window);
+
+        if (existing.isEmpty())
+        {
+            result.add(current);
+            continue;
+        }
+
+        if (current.signalStrength()
+            > existing.get().signalStrength())
+        {
+            result.remove(existing.get());
+            result.add(current);
+        }
+    }
+
+    return result;
+}
+\end{ridercode}
+\captionof{codesnippet}{\texttt{deduplicate} helper}
+\label{lst:fcis-reconciliation-deduplicate}
+
+\texttt{findDuplicate} in Code snippet~\ref{lst:fcis-reconciliation-find-duplicate} compares sensor type and observation time against the configured duplicate window.
+
+\needspace{16\baselineskip}
+\begin{ridercode}{Java}
+private static Optional<ObservationSnapshot> findDuplicate(
+    List<ObservationSnapshot> kept,
+    ObservationSnapshot candidate,
+    Duration window
+)
+{
+    for (ObservationSnapshot other : kept)
+    {
+        boolean sameSensor = other.sensorType()
+            .equals(candidate.sensorType());
+
+        Duration gap = Duration.between(
+            other.observedAt(),
+            candidate.observedAt()
+        ).abs();
+
+        if (sameSensor && gap.compareTo(window) <= 0)
+        {
+            return Optional.of(other);
+        }
+    }
+
+    return Optional.empty();
+}
+\end{ridercode}
+\captionof{codesnippet}{\texttt{findDuplicate} helper}
+\label{lst:fcis-reconciliation-find-duplicate}
+
+Together, Code snippets~\ref{lst:fcis-reconciliation-types} through~\ref{lst:fcis-reconciliation-find-duplicate} form the functional core.
 
 The deduplication rule keeps the stronger signal when two readings share a sensor type within the configured window. Production code might key on \texttt{ObservationId} or sensor serial numbers; here the focus is the architectural boundary: no DAO, no file reader, no mission-state update inside the core.
 

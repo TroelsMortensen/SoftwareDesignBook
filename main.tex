@@ -54,6 +54,7 @@
     \definecolor{rs_comment}{RGB}{87, 166, 74}
     \definecolor{rs_linenos}{RGB}{43, 145, 175}
     \definecolor{rs_border}{RGB}{63, 63, 70}
+    \definecolor{rs_annotation}{RGB}{170, 155, 195}
 
     % --- 3. CODE STYLING (Listings) ---
     \usepackage{listings}
@@ -73,6 +74,10 @@
         morestring=[b]{"""},%
         morestring=[b]",%
         morestring=[b]',%
+            % Java annotations: @RestController, @RequestMapping(...), etc.
+        alsoletter={@},
+        morekeywords=[2]{@RestController,@RequestMapping,@PostMapping,@GetMapping,@Override,@PathVariable,@Test},
+        keywordstyle=[2]\color{rs_annotation},
     }
 
     \lstdefinestyle{rider_style}{
