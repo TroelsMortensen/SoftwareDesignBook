@@ -2,21 +2,14 @@
 \label{ch:fcis}
 
 Functional Core, Imperative Shell (FCIS) is an architectural discipline for separating \textit{what to decide} from \textit{how to reach the outside world}
-\autocite{bernhardt2012boundaries,seemannFcis}. Yes, this probably sounds familiar by now, it is a problem which has been solved several times before, in different ways.
+\autocite{bernhardt2012boundaries,seemannFcis}. Layered and hexagonal architectures already teach us to keep business logic away from infrastructure; FCIS adds a sharper rule inside that split: \textbf{decision logic must be expressed as pure functions}. Gary Bernhardt popularised the idea in his \textit{Boundaries} talk; since then it has become a practical way to keep complex logic testable in mainstream object-oriented languages.\autocite{googleFcis2025,ssenseFcis,fritzscheFcis}
 
-While I am not sure that this pattern is widely used, and I don't have much experience with it, I personally like it for its potential for simplicity and its ability to isolate the pure logic from the outside world, which makes it \textit{very} easy to test. Your logic code can also be broken down into small functions, generally making your code easier to understand and maintain.
-
-\medskip
-
-The architecture describes two layers: The \textbf{functional core} holds business rules, calculations, and data transformations as pure, deterministic code. The \textbf{imperative shell} performs side effects: receiving input from the outside world (presentation layer, web api, cli, gui, etc.), loading data, calling external systems, saving results, and publishing messages. All these activities are interacting with the outside world. Pretty similar to the adapters in hexagonal architecture.
-
-
-Gary Bernhardt popularised the idea in his \textit{Boundaries} talk\todo{do confirm this reference}; since then it has become a practical way to keep complex logic testable in mainstream object-oriented languages.\autocite{googleFcis2025,ssenseFcis,fritzscheFcis}
+The architecture describes two layers. The \textbf{functional core} holds business rules, calculations, and data transformations as pure, deterministic code. The \textbf{imperative shell} performs side effects: receiving input from the outside world (presentation layer, Web API, CLI, GUI, and so on), loading data, calling external systems, saving results, and publishing messages. Logic code can be broken down into small honest functions, which makes it easier to test, understand, and maintain.
 
 \medskip
 
+FCIS is not a replacement for layered or hexagonal architecture. It is a cross-cutting refinement we can apply \textit{inside} a controller, a service class, a package, or a module---or use on its own. Any calculation-heavy code path, whether it lives in a REST endpoint, a JavaFX handler, or an application service, benefits from the same split between pure rules and imperative wiring. We build on ideas from earlier chapters where they clarify FCIS, and we show how the pattern can be extracted into other structures you already know.
 
-FCIS is not necessarily a replacement for layered or hexagonal architecture. It can be incorporated into these architectures, or it can be used standalone. It is a cross-cutting refinement you can apply \textit{inside} a controller, a service class, a package, or a module. Any calculation-heavy code path---whether it lives in a REST endpoint, a JavaFX handler, or an application service---benefits from the same split between pure rules and imperative wiring.
 \tododiagram{FCIS architecture} % multiple versions? The classic two rings. But perhaps also a vertical rectangle on the right, for imperative, and functional core on the left as a circle. Arrows? Database below? What is the symbol for a web api?
 \begin{figure}[htbp]
     \centering
@@ -417,18 +410,12 @@ The main payoff is \textbf{fast, focused unit tests}. When business rules live i
 
 FCIS forces a repeatable shape: \textbf{read} data, \textbf{compute} a result, \textbf{write} or publish. That read-compute-write rhythm matches how we describe use cases to non-developers (``load the readings, figure out where the Kaiju is, store the estimate'') and matches how we draw sequence diagrams. When calculation is buried inside objects mutating their private state, DAO callbacks, controller actions, the story is harder to follow and harder to change.
 
-\subsection{Safer Concurrency}
+\subsection{Immutability and Reasoning}
 \label{sec:fcis_why_concurrency}
 
-Pure functions do not share mutable state. If the core only transforms immutable values, you can call it from multiple threads without locks, and you can parallelise independent calculations when needed. The shell still coordinates I/O and transactions; the core stays conveniently parallel friendly.
+Pure functions work best with immutable inputs: when we pass a record into the core, we know it will not be changed as a side effect of the calculation. That makes local reasoning straightforward---we can read a function from its parameters to its return value without hunting for hidden mutations elsewhere in the call chain.
 
-Whenever you start your journey on functional programming, this argument will be highlighted. Concurrency is easier with immutable data.
-
-\medskip
-
-Now, a disclaimer:I just have never really had this problem. Almost none of my code has state shared between threads. I load data, modify it, save it back. No shared state between multiple threads.
-
-I think a better argument for immutability is that your code is easier to reason about, when you know that your data is "safe". It is never changed, only created. You don't have to worry about passing in a record to a function, and it being changed by that function. This has been highlighted by Zoran Horvat, in one of his YouTube videos. One day I might find the link to the video, and add it here. He made a very compelling argument with great examples for this.
+When calculations are independent, an immutable core can also be called from multiple threads or parallelised without locks; the shell still coordinates I/O and transactions. In typical request/response web applications, however, shared mutable state across threads is rare. The everyday payoff of immutability in FCIS is \textbf{predictability in tests and refactors}, not lock-free concurrency.
 
 \subsection{Relationship to Other Architectural Styles}
 \label{sec:fcis_why_other_styles}
@@ -1009,7 +996,7 @@ public record ReconciliationPolicy(
 public record ReconciledTelemetry(
     List<ObservationSnapshot> observations,
     int duplicateCount,
-    double completenessRatio
+    double deduplicationRatio
 ){}
 \end{ridercode}
 \captionof{codesnippet}{Telemetry reconciliation value types}
@@ -1030,7 +1017,9 @@ public final class TelemetryReconciler
 \captionof{codesnippet}{\texttt{TelemetryReconciler} module shell}
 \label{lst:fcis-reconciliation-class}
 
-The \texttt{merge} function in Code snippet~\ref{lst:fcis-reconciliation-merge} combines both batches, sorts by observation time, deduplicates within the configured window, and returns the reconciled result with duplicate and completeness metrics. It delegates deduplication to the private helper in Code snippet~\ref{lst:fcis-reconciliation-deduplicate}.
+The \texttt{merge} function in Code snippet~\ref{lst:fcis-reconciliation-merge} combines both batches, sorts by observation time, deduplicates within the configured window, and returns the reconciled result with duplicate and deduplication metrics. It delegates deduplication to the private helper in Code snippet~\ref{lst:fcis-reconciliation-deduplicate}.
+
+The \texttt{deduplicationRatio} field is a \textbf{pedagogical stub}, similar to the simplified \texttt{estimateArea} fusion in Section~\ref{sec:fcis_triangulation_core}. Here it measures the fraction of raw readings that remain after overlap removal (\texttt{deduped.size() / combined.size()}). A production system would instead compare the reconciled timeline against the mission's expected observation count, supplied by the shell from mission metadata. We keep the simpler ratio so the example stays focused on the FCIS boundary, not telemetry coverage rules.
 
 \needspace{22\baselineskip}
 \begin{ridercode}{Java}
@@ -1054,22 +1043,22 @@ public static ReconciledTelemetry merge(
     int duplicateCount =
         combined.size() - deduped.size();
 
-    int expectedCount = combined.size();
-    double completeness;
-    if (expectedCount == 0)
+    int rawCount = combined.size();
+    double deduplicationRatio;
+    if (rawCount == 0)
     {
-        completeness = 1.0;
+        deduplicationRatio = 1.0;
     }
     else
     {
-        completeness =
-            (double) deduped.size() / expectedCount;
+        deduplicationRatio =
+            (double) deduped.size() / rawCount;
     }
 
     return new ReconciledTelemetry(
         List.copyOf(deduped),
         duplicateCount,
-        completeness
+        deduplicationRatio
     );
 }
 \end{ridercode}
@@ -1230,7 +1219,7 @@ public final class MissionTelemetryController
 \captionof{codesnippet}{\texttt{MissionTelemetryController} as imperative shell}
 \label{lst:fcis-reconciliation-shell}
 
-Whether the mission may transition toward \texttt{Completed} is a separate shell concern for now: the controller could read \texttt{ReconciledTelemetry.completenessRatio()} and vessel recovery state, then apply INV-05. Section~\ref{sec:fcis_evolution_service} moves this orchestration into a shared service when more entry points appear.
+After reconciliation, the shell persists the authoritative timeline. The stub \texttt{deduplicationRatio} is optional operator feedback---how much overlap was collapsed---not a mission-completion gate. Whether the mission may transition toward \texttt{Completed} depends on separate shell checks, including vessel recovery state (INV-05). Section~\ref{sec:fcis_evolution_service} moves this orchestration into a shared service when more entry points appear.
 
 \subsection{Testing the Core with Table-Driven Cases}
 \label{sec:fcis_reconciliation_test}
@@ -1625,7 +1614,7 @@ When the investment fits the problem, FCIS delivers:
     \item \textbf{Fast rule tests:} complex logic runs in unit tests without mocks, as in Code snippets~\ref{lst:fcis-triangulation-test-to-annular-sectors},~\ref{lst:fcis-triangulation-test-estimate-area}, and~\ref{lst:fcis-reconciliation-test},
     \item \textbf{Maintainability:} business rule changes concentrate in \texttt{core} packages, away from JDBC and HTTP,
     \item \textbf{Readability:} the imperative sandwich makes read-compute-write explicit, as in Figure~\ref{fig:fcis_imperative_sandwich},
-    \item \textbf{Concurrency safety:} pure cores avoid shared mutable state during calculation,
+    \item \textbf{Immutability:} pure cores avoid shared mutable state during calculation, making tests and refactors more predictable,
     \item \textbf{Composable logic:} pure functions can be reused across use cases, batch jobs, and reporting pipelines without copying I/O code,
     \item and \textbf{Alignment with other styles:} FCIS sharpens hexagonal and layered boundaries rather than replacing them, as discussed in Section~\ref{sec:fcis_why_other_styles}.
 \end{itemize}
@@ -1700,9 +1689,22 @@ Finally, some mistakes come from structure without discipline:
 Most mistakes boil down to the same rule: the core must be honest and pure; the shell owns the messy world. When that holds, both Abyssal Watch examples in this chapter stay easy to evolve---deduplication rules in \texttt{TelemetryReconciler}, sector conversion and fusion in \texttt{KaijuPositionEstimator}, without rewiring the ocean.
 
 \needspace{8\baselineskip}
+\subsection{FCIS in 60 Seconds}
+\label{sec:fcis_sixty_seconds}
+
+Before we close, here is a compact recap of the chapter:
+\begin{enumerate}
+    \item \textbf{Rule:} separate decision logic (pure, deterministic) from effects (I/O, time, persistence, messaging).
+    \item \textbf{Shape:} the imperative sandwich---read, compute, write---with side effects in the bread and rules in the filling.
+    \item \textbf{Start simple:} one entry point means the controller or handler is the shell; pure functions form the core.
+    \item \textbf{Evolve when needed:} when the same use case is triggered from several places, extract a shared application service; the functional core stays unchanged.
+    \item \textbf{Package invariant:} \texttt{core} never depends on \texttt{shell}.
+    \item \textbf{Testing payoff:} pass plain data into the core and assert on plain data out---no mocks for business rules.
+    \item \textbf{Scope:} apply FCIS where calculations dominate; pedagogical stubs (geometry, metrics) are fine when the boundary is what we are teaching.
+\end{enumerate}
+
+\needspace{8\baselineskip}
 \subsection{Closing Thoughts}
 \label{sec:fcis_closing}
-
-We opened with functional programming vocabulary---pure and impure functions, honest signatures, immutable values, and side effects---then applied those ideas through the imperative sandwich. We started with the \textbf{two-layer} shape: controllers as imperative shells around \texttt{KaijuPositionEstimator} and \texttt{TelemetryReconciler}. Section~\ref{sec:fcis_evolution_service} showed when to add an application service and split delivery from infrastructure---without changing the functional core.
 
 FCIS works in Java without adopting a new framework. Records, static pure methods, and disciplined imports are enough to start at the controller boundary. Add services and infrastructure folders when entry points multiply, not before. Combine FCIS with the architectural styles elsewhere in this book: layers and hexagons tell you how to organise modules; FCIS tells you how to keep the behaviour inside them testable and honest.
