@@ -950,7 +950,9 @@ If sector-conversion rules change (new weighting for thermal sensors, for exampl
 \section{Example: Reconcile Mission Telemetry (SCN-04)}
 \label{sec:fcis_example_reconciliation}
 
-This is our \textbf{new} example. Scout Vessel \texttt{S-402 ``Mantis''} had intermittent uplink during the \texttt{Retrieval} phase of a mission. The result is that not all data was synced over the air; the connection broke. The remaining data arrives when the vessel docks at the Command Carrier, and a physical connection is established, making the data transfer possible. Before the mission can move toward \texttt{Completed} (invariant INV-05), the system must produce one consistent observation timeline.
+This is our \textbf{new} example. During the \texttt{Retrieval} phase of a mission, Scout Vessel \texttt{S-402 ``Mantis''} was on its way back to the Command Carrier. While still deployed, it sent sensor readings to the carrier over a wireless link---an \emph{uplink}. That link was \emph{intermittent}: it worked for a while, then dropped. As a result, only part of the mission data reached the carrier in real time.
+
+The rest stayed on the scout vessel until \texttt{Mantis} docked and transferred the remaining readings over a physical connection. The system now holds two batches for the same mission: what arrived over the air, and what arrived at the dock. Before operators can close the mission and move it toward \texttt{Completed}, they need one merged, deduplicated observation timeline. (Mission completion also depends on vessel recovery; see invariant INV-05.)
 
 That merge-and-deduplicate pipeline is ideal FCIS material: load both batches in the shell, reconcile in the core, persist the result in the shell.
 
