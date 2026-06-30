@@ -4,12 +4,12 @@ Infrastructure.
 Use case handlers. 
 ---
 Functions. -> Vi tager methods ud af objects, i FP, for ikke at modificere state. 
-Anemic domain model. 
-
-
 De fleste systemer har brug for at kunne modtage requests eller inout, eg button click eller http requests. Og der bliver returneret et result. Displays sta on screen, or return an http response. 
-
+Anemic domain model. 
 Most systems need a seconds ry way to interact with the outside world. Output result, write to db or file, send emails, etc. And the need to pull in information, read from db or file, request whatever from external Web apis, etc. 
+
+
+
 We have seen this before, in hex, clean, etc. 
 This is the imperativ shell. We could divider it in two. 
 Driven vs driving. Order ing a veer at the bar and getting it, vs getting the bartender to give a beer to the handsome person over there, or buying a round for every one, or playing every ones tab or whatever, ie not really getting a result other than success or failure. 
@@ -25,3 +25,9 @@ Several diagram.
 Every action has a reaction. Every request has a response. 
 
 I find it hard to imagine a system which is not interact ed with. And, sinilarly, it must produce some output, display data, return data, or just a success/failre response. 
+
+
+## Include this:
+
+In essence, pure code is code encapsulated within a function, whose evaluation is influenced only by its parameters and whose evaluation influences only its returned value. In other words, a pure function doesn't have any implicit inputs, doesn't depend on or interact with external state, and doesn't generate any observable side effects.
+By https://tyrrrz.me/blog/pure-impure-segregation-principle
