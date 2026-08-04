@@ -3,7 +3,7 @@
 
 This chapter teaches \textit{data-centric three-layered architecture}: a classic way to structure business applications where the relational database schema is the anchor and software is built in layers on top of it.\autocite{microsoft2003layered,microsoftThreeTier} We separate the system into \textit{presentation}, \textit{business logic}, and \textit{data access}, so each part has a clear responsibility. In Java packages we often use the names \texttt{presentation}, \texttt{application} (for the business logic layer), and \texttt{persistence} (for the data access layer).
 
-We apply this style in a \textbf{logical layered monolith}: one deployable application where packages or modules express layers. A formal definition of \textit{layer} appears in a later part of this book.\todoinref{write layer definition chapter (what-is-architecture)} Physical deployment patterns are out of scope here.
+We apply this style in a \textbf{logical layered monolith}: one deployable application where packages or modules express layers. A formal definition of \textit{layer} appears in Section~\ref{sec:wia_defining_a_layer}. Physical deployment patterns are out of scope here.
 
 In this chapter, we use the \texttt{Abyssal Watch} case study with two running examples: the \textbf{write} use case \texttt{Confirm First Kaiju Detection} (SCN-02) and the \textbf{read} use case \texttt{View Mission Kaiju Briefing}. If you read the 2-layered chapter first, you may have introduced a standalone \texttt{entities} module shared by presentation and persistence. In the classic three-layer style, table-shaped persistence entities live \textit{inside} the data access layer instead; we explain that refinement in Section~\ref{sec:three_layered_entities_refinement}.
 

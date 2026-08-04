@@ -5,6 +5,38 @@ The 2-layered architecture is a practical starting point for student projects an
 
 In this chapter, we start with this minimal shape and then evolve it by introducing entities as a dedicated module. This gives us a bridge from simple layered systems toward richer architectural styles.
 
+\section{What is a layer?}
+\label{sec:2_layered_what_is_a_layer}
+
+What even is a layer? Have we clarified this yet? It's a term, we will be using a lot in the coming chapters. 
+
+
+\begin{quote}
+A layer is a collection of related modules that are responsible for a specific aspect of the system.
+\end{quote}
+
+What? Okay, so it is a physical grouping of code (often classes) which performs similar functionality. As mentioned above, we could have a \texttt{presentation} layer, and a \texttt{persistence} layer. The common approach is then two organize your code into these two layers, which in Java is done by creating two separate packages. A simple example of this would be:
+
+\needspace{5\baselineskip}
+\begin{figure}[h]
+\centering
+\begin{minipage}{0.8\textwidth}
+\dirtree{%
+.1 \foldericon\ src/.
+.2 \foldericon\ presentation/.
+.2 \foldericon\ persistence/.
+}
+\end{minipage}
+\end{figure}
+
+Inside the presentation package, we would have classes which are responsible for presenting the data to the user. If you have a JavaFX application, you would have probably have a controller class for each view, and perhaps a class responsible for the main window, and swapping views. These classes would go into the presentation package.
+
+Inside the persistence package, we would have classes which are responsible for persisting the data to the database. A simple approach would be to write data to a file for storage, so that the data persists between runs of the application. Better approaches would be to use a database, but still, it is a similar responsibility, so database access classes belong to the persistence package.
+
+And so, you will see in the coming chapters, that different architectural styles defines different layers, and different responsibilities for each layer. And each layer is commonly separated into packages.
+
+Now, if your application is small, packages are just fine. If your application grows larger, you may instead want to organize the layers by \texttt{modules}, in Java, or \texttt{Projects/Assemblies} in C\#.
+
 \section{Why We Start with Two Layers}
 \label{sec:2_layered_why}
 

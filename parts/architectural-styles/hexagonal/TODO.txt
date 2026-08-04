@@ -1,2 +1,3 @@
 
-
+Generalized DAOs vs Use case driven DAOs. Sometimes many use cases can just use the same DAO interface.
+And sometimes the data needed to be fetched are too specific, may it is a complex query joining data. Here we could create a specialized interface.
