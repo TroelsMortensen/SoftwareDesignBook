@@ -95,18 +95,111 @@ line numbers and code box width can cause awkward auto-wrapping.
   - Protected/package methods
   - Private helpers
 
-## 11) PDF-Specific Safety Rules
+## 11) Captions and Labels (Required)
+
+Every `ridercode` listing in the book **must** have both:
+
+- a `\captionof{codesnippet}{...}` immediately after `\end{ridercode}`, and
+- a `\label{lst:...}` on the following line.
+
+This applies to short single listings and to every fragment of a split listing
+(section 15). Captions enable the list of code snippets and cross-references;
+labels must be unique book-wide. Prefer the `lst:` prefix and a descriptive
+kebab-case name.
+
+### When to wrap in a `minipage`
+
+Wrap the listing, caption, and label in a `minipage` **only when ordinary body
+prose follows the listing** (one or more paragraphs of chapter text).
+
+A bare `\captionof` after `ridercode` (tcolorbox) can leak `\parindent=0` into
+those following paragraphs, so later body text loses indentation. The `caption`
+package also recommends using `\captionof` inside a group or environment such as
+`minipage`.
+
+**Do not wrap** when the listing is immediately followed by a structural break
+that makes the leak irrelevant or invisible, for example:
+
+- a new `\section` / `\subsection` / `\subsubsection`,
+- another listing with no intervening body paragraphs,
+- end of the chapter.
+
+### Spacing above the black box
+
+- **Unwrapped listings:** the global `before skip` on `ridercode` in `main.tex`
+  opens the gap above the box. No per-listing `\vspace` is required.
+- **`minipage`-wrapped listings:** that `before skip` sits *inside* the minipage
+  and usually does **not** open the gap under the preceding prose. Put an explicit
+  `\vspace{0.75\baselineskip}` (or `\medskip` / `\bigskip`) **before**
+  `\begin{minipage}`.
+
+### Pattern without `minipage` (no body prose after)
+
+```latex
+\needspace{12\baselineskip}
+\begin{ridercode}{Java}
+public final class Example
+{
+    // ...
+}
+\end{ridercode}
+\captionof{codesnippet}{\texttt{Example} short description}
+\label{lst:example-short-description}
+
+\section{Next Section}
+```
+
+### Pattern with `minipage` (body prose follows)
+
+```latex
+\needspace{12\baselineskip}
+\vspace{0.75\baselineskip}
+\noindent
+\begin{minipage}{\textwidth}
+\begin{ridercode}{Java}
+package presentation;
+
+import persistence.JdbcKaijuDao;
+
+public final class ConfirmDetectionController
+{
+    private final JdbcKaijuDao kaijuDao;
+
+    // ...
+}
+\end{ridercode}
+\captionof{codesnippet}{\texttt{ConfirmDetectionController} imports a concrete DAO}
+\label{lst:confirm-detection-controller}
+\end{minipage}
+
+Here a JavaFX controller in \texttt{presentation} imports a concrete DAO...
+```
+
+Caption guidance:
+
+- Name the type, method, or idea the listing teaches (for example
+  `\texttt{KaijuEntity} JPA persistence model`).
+- For split fragments, name the fragment, not the whole compilation unit
+  (see section 15).
+- Use `\texttt{}` for class and method names in the caption.
+- After a wrapped listing, the first following paragraph may still be unindented
+  (normal LaTeX “first after display” behavior); later paragraphs must keep
+  normal `\parindent`. If they do not, add or fix the `minipage` wrap.
+
+## 12) PDF-Specific Safety Rules
 
 - Manually split long literals (URLs, SQL, JSON, regex) for readability.
 - Avoid "almost too long" lines; small edits can trigger ugly auto-wrap.
 - **Page height:** roughly 45 lines of Java inside one `ridercode` block is the soft
   maximum for a single printed listing. Line numbers, the caption, float padding, and
   surrounding prose consume the rest of the page; listings longer than ~50 lines often
-  clip. When a snippet approaches the limit, split it (section 14) rather than shrinking
+  clip. When a snippet approaches the limit, split it (section 15) rather than shrinking
   font or hoping LaTeX will float it elsewhere.
 - Re-check visual output in PDF after formatting changes or after splitting a listing.
+  If body prose follows a listing, check that later paragraphs still indent and that
+  there is a clear gap above the black box (section 11).
 
-## 12) Quick Decision Checklist
+## 13) Quick Decision Checklist
 
 For each line/snippet, ask:
 
@@ -115,9 +208,14 @@ For each line/snippet, ask:
 3. Will this render cleanly with line numbers in the PDF box?
 4. Are logical steps separated with blank lines?
 5. Would a new reader parse this in one pass?
-6. Is the listing under the page-height budget (section 14)? If not, where should it split?
+6. Does the listing have `\captionof{codesnippet}{...}` and `\label{lst:...}` (section 11)?
+7. If ordinary body prose follows: is the listing wrapped in
+   `\begin{minipage}{\textwidth}...\end{minipage}` with `\vspace{...}` before the
+   minipage (section 11)?
+8. Is the listing under the page-height budget (section 15)? If not, where should it split?
+9. If body prose follows, do later paragraphs still show normal indentation in the PDF?
 
-## 13) Edge Cases Discovered During Chapter Formatting
+## 14) Edge Cases Discovered During Chapter Formatting
 
 - Apply annotation rules consistently:
   - Keep each annotation on its own line above the target declaration.
@@ -153,13 +251,15 @@ For each line/snippet, ask:
   - Separate domain phases with blank lines even if code is short.
   - Use brief phase comments only when they improve reader scanning.
 
-## 14) Splitting Long Listings
+## 15) Splitting Long Listings
 
-When one `ridercode` block would exceed the page-height budget (section 11), split it into
+When one `ridercode` block would exceed the page-height budget (section 12), split it into
 several smaller listings. Each fragment gets its own caption, `\label{lst:...}`, and
-bridging prose in the chapter. The hexagonal chapter's
-`TriangulateKaijuPositionService` (snippets `lst:triangulate-service-class` through
-`lst:triangulate-service-compute-area`) is the reference pattern.
+bridging prose in the chapter. Use the `minipage` + `\vspace` wrap from section 11 on any
+fragment that is followed by ordinary body prose (including bridging paragraphs between
+fragments). The hexagonal chapter's `TriangulateKaijuPositionService` (snippets
+`lst:triangulate-service-class` through `lst:triangulate-service-compute-area`) is the
+reference pattern for split boundaries.
 
 ### When to split
 
@@ -207,6 +307,8 @@ Split at natural boundaries, in this order:
 
 ### What each fragment must have
 
+Same caption and label requirement as every listing (section 11), plus:
+
 - A **distinct `\label{lst:...}`** using a shared prefix per logical file
   (for example `lst:fcis-kaiju-estimator-types`, `lst:fcis-kaiju-estimator-estimate-area`).
 - A **caption that names the fragment**, not the whole compilation unit
@@ -214,6 +316,8 @@ Split at natural boundaries, in this order:
 - **Bridging prose** before or after — what this fragment shows and how it connects to the
   next; cross-reference prior fragments with `\ref`.
 - **`\needspace{N\baselineskip}`** before each listing; scale `N` to the fragment height.
+- If ordinary body prose follows the fragment: **`minipage` wrap + `\vspace` before it**
+  (section 11).
 
 ### What to omit in continuation listings
 
