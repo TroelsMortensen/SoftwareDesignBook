@@ -340,7 +340,7 @@ And you may realize a layer should be sub-divided into smaller separate parts. B
 
 We usually draw layered architectures as boxes stacked or arranged with arrows between them. Classes in one layer use classes in a \textit{lower} layer. There is a strong convention that dependency arrows point \textbf{downwards}.
 
-An early student-friendly layout for Abyssal Watch often looks like Figure~\ref{fig:wia_early_layer_deps}: presentation and persistence both depend on domain types (such as \texttt{Kaiju} and \texttt{Breach}), and presentation may also call persistence to load and save. Domain sits at the bottom of the dependency graph. This matches the package tree in Figure~\ref{fig:wia_triad_packages}.
+An early student-friendly layout for Abyssal Watch may look like Figure~\ref{fig:wia_early_layer_deps}: presentation and persistence both depend on domain types (such as \texttt{Kaiju} and \texttt{Breach}), and presentation may also call persistence to load and save. Domain sits at the bottom of the dependency graph. 
 
 \begin{figure}[htbp]
     \centering
@@ -370,23 +370,22 @@ Two common layering disciplines are:
     \item[Relaxed layering] A layer may bypass intermediate layers and reach deeper ones. Presentation might call persistence for a simple read while still using business logic for writes that enforce rules.
 \end{description}
 
-\tododiagram{Strict vs relaxed layering: three stacked layers; strict shows only adjacent arrows; relaxed adds a bypass from presentation to persistence.}
 \begin{figure}[htbp]
     \centering
     \begin{tikzpicture}[
         box/.style={draw, rounded corners, minimum width=2.8cm,
             minimum height=0.85cm, align=center, font=\small}
     ]
-        \node[font=\small\bfseries] at (0,3.2) {Strict};
-        \node[box] (s1) at (0,2.2) {Presentation};
-        \node[box] (s2) at (0,1.1) {Business};
+        \node[font=\small\bfseries] at (0,4.8) {Strict};
+        \node[box] (s1) at (0,3.4) {Presentation};
+        \node[box] (s2) at (0,1.7) {Business};
         \node[box] (s3) at (0,0.0) {Persistence};
         \draw[-{Stealth}, thick] (s1) -- (s2);
         \draw[-{Stealth}, thick] (s2) -- (s3);
 
-        \node[font=\small\bfseries] at (5.2,3.2) {Relaxed};
-        \node[box] (r1) at (5.2,2.2) {Presentation};
-        \node[box] (r2) at (5.2,1.1) {Business};
+        \node[font=\small\bfseries] at (5.2,4.8) {Relaxed};
+        \node[box] (r1) at (5.2,3.4) {Presentation};
+        \node[box] (r2) at (5.2,1.7) {Business};
         \node[box] (r3) at (5.2,0.0) {Persistence};
         \draw[-{Stealth}, thick] (r1) -- (r2);
         \draw[-{Stealth}, thick] (r2) -- (r3);
@@ -408,30 +407,16 @@ Architectural intent must eventually become files on disk. If the folders and pr
 \subsection{Packages as the Primary Teaching Tool}
 \label{sec:wia_packages}
 
-In Java we organise code into packages; in C\# we use namespaces. For most examples in this book we show \textbf{packages}, because they are the lightest way to express structure in student projects. A clear package layout helps us:
+In Java we organise code into packages; in C\# we use namespaces, but also physical directories. For most examples in this book we show \textbf{packages}, because they are the lightest way to express structure in student projects. A clear package layout helps us:
 
 \begin{itemize}
     \item keep code organised and easier to understand,
     \item decide where new code belongs (a Confirm Detection controller goes under \texttt{presentation}, not beside SQL helpers),
     \item divide work across a team so fewer people edit the same files and cause merge conflicts.
+    \item find existing code we need to modify.
 \end{itemize}
 
-A technical-layer layout mirrors the triad:
-
-\needspace{8\baselineskip}
-\begin{figure}[ht]
-\centering
-\begin{minipage}{0.8\textwidth}
-\dirtree{%
-.1 \foldericon\ src/.
-.2 \foldericon\ presentation/.
-.2 \foldericon\ domain/.
-.2 \foldericon\ persistence/.
-}
-\end{minipage}
-\caption{Organising packages by technical layer.}
-\label{fig:wia_packages_by_layer}
-\end{figure}
+Just like everywhere else in your life, things are easier, if you are organized.
 
 Within each layer we usually add further sub-packages as the system grows, so related classes stay findable. An alternative is organising by feature (sometimes called vertical slicing). Each feature owns the presentation, domain, and persistence pieces it needs:
 
@@ -467,29 +452,9 @@ Packages are conventions enforced by discipline and code review. Modern language
     \item \textbf{C\# assemblies} (projects / \texttt{.dll} outputs) create compile-time walls between parts of a solution.
 \end{itemize}
 
-When Abyssal Watch grows beyond a course assignment, modules or assemblies help ensure that presentation cannot reach deep into persistence internals---or that domain code cannot import a UI toolkit---even if someone forgets the team's folder convention. In this book we primarily demonstrate packages, and we mention modules and assemblies when stronger enforcement becomes relevant.
+With both modules and assemblies, we can make the compiler enforce the dependencies between the layers, disallowing an accidental dependency, which is not explicitly allowed.
 
-\section{Boundaries}
-\label{sec:wia_boundaries}
-
-A \textit{boundary} is a line of demarcation between parts of the system. Boundaries protect the core business logic from external volatility: changing a database provider or a UI framework should not break INV-04 or the mission state machine.
-
-We distinguish two broad kinds:
-
-\begin{description}
-    \item[In-process boundaries] Namespaces, packages, interfaces, and module exports inside one running application. Crossing them is a method call. They are cheap at runtime but only as strong as our compile-time and review discipline.
-    \item[Out-of-process boundaries] Separate services, network calls, message queues, and process isolation. Crossing them has latency, failure modes, and versioning costs. Microservices are an extreme form of out-of-process boundary.
-\end{description}
-
-\tododiagram{In-process boundary (packages/interfaces inside one process) vs out-of-process boundary (network between services). Show Abyssal Watch domain core protected from UI and DB volatility.}
-\begin{figure}[htbp]
-    \centering
-    \diagramplaceholder{In-process vs.\ out-of-process boundaries}
-    \caption{Boundaries protect stable rules from volatile details.}
-    \label{fig:wia_boundaries}
-\end{figure}
-
-Explicit boundaries let us replace a file-based store with a database for Observations without rewriting mission rules, or add a Web API beside JavaFX without cloning business logic. Without boundaries, every external change becomes an internal rewrite.
+When Abyssal Watch grows beyond a course assignment, modules or assemblies help ensure that presentation cannot reach deep into persistence internals, or that domain code cannot import a UI toolkit, even if someone forgets the team's folder convention. In this book we primarily demonstrate packages, and we mention modules and assemblies when stronger enforcement becomes relevant.
 
 \section{Testability as an Architectural Quality Metric}
 \label{sec:wia_testability}
