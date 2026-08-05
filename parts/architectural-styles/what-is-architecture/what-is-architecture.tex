@@ -120,50 +120,33 @@ If confirming a Kaiju (SCN-02) requires rewriting the user interface every time 
 
 We do not pursue architecture for elegance alone. We pursue it so that tomorrow's Abyssal Watch feature (triangulation, telemetry reconciliation, a new Breach type, collaborative scounting missions) does not require excavating yesterday's shortcuts.
 
-\section{The Core Triad: Presentation, Persistence, and Domain}
-\label{sec:wia_core_triad}
+\section{Defining a Layer}
+\label{sec:wia_defining_a_layer}
 
-Almost every business application must handle three fundamental areas of responsibility. We often name them \texttt{presentation}, \texttt{persistence}, and \texttt{business logic}. Terminology varies between teams, architectual styles, and books, especially the \texttt{business logic}, which is also often called \texttt{application}, \texttt{domain}, or \texttt{use cases}. But the jobs are the same:
+The word "layer" is part of the architecture terminology. So, let's explore what they are and how they work. In its shortest form, it is simply a way to group related code together.
 
-\begin{description}
-    \item[Presentation (UI / API)] How users or external systems interact with the application. Classes that read input and display or return results belong here: a console UI early on, a JavaFX screen where an operator confirms a detection, or a Web API endpoint that accepts the same command from a client application.
-    \item[Business logic] The rules, calculations, workflows, and types that represent real-world concepts and give the software its value. 
-    \item[Persistence (data / infrastructure)] How and where data is stored and retrieved: databases, files, message stores. Saving a confirmed Kaiju and loading a Breach by id belong here.
-\end{description}
+\begin{quote}
+    \textit{A layer is a collection of related components responsible for a specific aspect of the system, arranged so that dependencies flow in a controlled direction between layers.}
+\end{quote}
 
-How we organize these responsibilities is a matter of style, and the following chapters will explore several different styles in more detail.
-Figure \ref{fig:wia_core_triad} shows a common diagram, for a "layered" architecture (see Chapter \ref{ch:three_layered} for more details), where the presentation layer is on top, the business logic layer in the middle, and the persistence layer at the bottom. Different styles draw the parts in different ways, but the core idea is the same. How to actually understand the diagram is then explored in more detail in the following chapters.
+A house is divided into rooms, and most rooms have a specific purpose. When we add something new, we usually put it in the right room. We do not put a toilet in the living room or a stove in the bedroom. If I buy a new rice cooker, it goes into the kitchen, ideally, because it is used there. 
+
+Now, I want a new man-cave, for my board games collection, gaming consoles, and a big screen. Where should I put it? My wife will definitely complain about her feng-shui if I add this to the living room. So, I build a new room in the basement (man-caves are best kept in basements, after all).
+
+There is a place for everything, and everything has a place---unless the house has become chaotic.
 
 \begin{figure}[htbp]
     \centering
-    \begin{tikzpicture}[
-        node distance=0.55cm,
-        box/.style={
-            draw, 
-            rounded corners, 
-            minimum width=3.0cm,
-            align=center, 
-            font=\small,
-            % Add these two lines to ensure vertical centering
-            text height=1.5ex,
-            text depth=0.25ex
-        }
-    ]
-        \node[box] (pres) {\textbf{Presentation}};
-        \node[box, below=of pres] (biz) {\textbf{Business logic}};
-        \node[box, below=of biz] (pers) {\textbf{Persistence}}; 
-        \draw[-{Stealth}, thick] (pres.south) -- (biz.north);
-        \draw[-{Stealth}, thick] (biz.south) -- (pers.north);
-    \end{tikzpicture}
-    \caption{The core triad for a typical business application}
-    \label{fig:wia_core_triad}
+    \includegraphics[width=0.6\textwidth]{assets/ChaoticHouse.jpg}
+    \caption{When rooms lose their purpose, the house becomes hard to live in.}
+    \label{fig:wia_chaotic_house}
 \end{figure}
 
-When these three concerns are mixed in one place---a controller that paints the UI, accepts input, enforces rules, and runs SQL---we risk the dreaded big ball of mud. Organizing responsibilities is the foundational step of architecture. 
 
-We have not yet chosen layered, hexagonal, or any other style; we have only agreed that interaction, rules, and storage are different jobs and we need to be careful about how they interact with each other.
+\subsection{Layers as packages}
+\label{sec:wia_layers_as_packages}
 
-A simple package layout that reflects the triad might look like this:
+In software, instead of rooms, we often use \textit{layers}. Each layer has a specific purpose. This is a very common approach, even when the exact set of layers differs between applications. For us at this stage, a layer is first expressed as a package (or a group of packages), for example: one for the \textit{presentation} layer, one for the \textit{persistence} layer, one for the \textit{business logic} layer. See Figure \ref{fig:wia_layer_packages} for an example.
 
 \needspace{8\baselineskip}
 \begin{figure}[ht]
@@ -176,54 +159,38 @@ A simple package layout that reflects the triad might look like this:
 .2 \foldericon\ application/.
 }
 \end{minipage}
-\caption{A simple package layout reflecting the core triad.}
-\label{fig:wia_triad_packages}
+\caption{A simple package layout reflecting the layers.}
+\label{fig:wia_layer_packages}
 \end{figure}
 
-Folder names alone do not create architecture. The next sections explain the forces that make those folders meaningful: coupling, cohesion, dependency direction, layers, and boundaries.
+Over time, you may also want to add more layers. A common one is a variation of \texttt{domain}, \texttt{model}, or \texttt{entities}, different names for (almost) the same thing. Here you would put the classes that model the business domain, such as Kaiju, Breach, Mission, Scout Vessel, etc. There is no hard limit to the number of layers you can have.
 
-But first, we need to clarify something: what is business logic? It is often a bit of a grey area, and so we will explore it in more detail below.
+And you may realize a layer should be sub-divided into smaller separate parts. Both parts may be related to business logic, but they perform two very different jobs. You would then benefit from organizing each layer into sub-packages.
 
-\section{What is business logic?}
-\label{sec:wia_business_logic}
+We usually draw layered architectures as boxes stacked or arranged with arrows between them, for example Figure \ref{fig:wia_early_layer_deps}. The arrow is a dependency, and means classes in one layer use classes in another layer. Dependencies are explored further in section \ref{sec:wia_dependencies}. There is a strong convention that dependency arrows point \textbf{downwards} (or to the right), though that depends on the architectural style.
 
-Business logic (also called domain rules or business rules) is the part of the software that encodes how the organisation's real-world policies work: what is allowed, what must be true, and how processes may move forward. Presentation is about how we ask for input and show results. Persistence is about how we store and retrieve data. Those are mechanisms. Business logic is the decisions and constraints that give the application its meaning.
+\subsection{Layer interactions}
 
-Everyday systems make this easy to recognise. In a web shop we might require that 
+An early student-friendly layout for Abyssal Watch may look like Figure~\ref{fig:wia_early_layer_deps}: presentation and persistence both depend on entity types (such as \texttt{Kaiju} and \texttt{Breach}), and presentation may also call persistence to load and save. Entities sits at the bottom of the architecture diagram. 
 
-\begin{itemize}
-    \item A customer cannot check out with an empty cart.
-    \item Discount codes expire after a given date.
-    \item Stock levels cannot go negative.
-    \item Purchasing x items of a product will apply a discount of y percent.
-    \item The customer cannot enter a country that is not supported by the shipping company.
-    \item The email address must be valid.
-\end{itemize}
+\begin{figure}[htbp]
+    \centering
+    \begin{tikzpicture}[
+        box/.style={draw, rounded corners, minimum width=3.0cm,
+            minimum height=0.95cm, align=center, font=\small}
+    ]
+        \node[box, fill=yellow!40] (pres) at (0,2.4) {Presentation};
+        \node[box, fill=blue!25] (pers) at (-2.2,0.6) {Persistence};
+        \node[box, fill=green!30] (dom) at (2.2,0.6) {Entities};
+        \draw[-{Stealth}, thick] (pres) -- (pers);
+        \draw[-{Stealth}, thick] (pres) -- (dom);
+        \draw[-{Stealth}, thick] (pers) -- (dom);
+    \end{tikzpicture}
+    \caption{An early layered shape: arrows point downward; domain is shared.}
+    \label{fig:wia_early_layer_deps}
+\end{figure}
 
-In a library system a member may borrow at most $N$ books, and overdue items may block new loans. In banking, a withdrawal often cannot exceed the account balance (or must respect an explicit overdraft policy), and a transfer may require matching account currencies.
-
-Abyssal Watch has the same kind of rules, only in our domain language:
-
-\begin{itemize}
-    \item \textbf{INV-03 (Carrier capacity):} a Command Carrier cannot have more deployed Scout Vessels than its \texttt{DeploymentCapacity}.
-    \item \textbf{INV-04 (Kaiju origin link):} when we confirm a first detection (SCN-02), a Kaiju must reference exactly one origin Breach.
-    \item \textbf{INV-05 (Mission completion gate):} a Mission cannot transition to \texttt{Completed} until all deployed Scout Vessels are recovered or declared lost.
-    \item \textbf{Lifecycle guard:} a mission may move from Briefed to Deployed only if the planned deployments fit the selected Command Carrier's capacity.
-\end{itemize}
-
-These rules belong in to the business domain, and the code enforcing them should ideally be separated from the presentation and persistence layers. If we bury them in a JavaFX controller or scatter them across SQL statements, every new UI or storage choice risks reinventing---or silently breaking---the same policies. Keeping business logic in one place is what lets Confirm Detection behave consistently whether an operator uses a desktop screen or a Web API.
-
-\section{Coupling and Cohesion}
-\label{sec:wia_coupling_cohesion}
-
-Before we discuss styles and patterns, we need two everyday metrics for judging structure.
-
-\begin{description}
-    \item[Cohesion] Do things that belong together live together? High cohesion means a class or module has a single, well-defined job. What actually belongs together is a matter of judgement. You will see in the upcoming chapters that architectural styles have different opinions on what belongs together.
-    \item[Coupling] How independently can different parts of the system change? Low coupling means changing one module does not accidentally break five others. If renaming a database column forces us to edit JavaFX controllers, coupling is too high. 
-\end{description}
-
-We prefer low coupling, and various techniques are available to achieve it. If a component \textit{A} (class, package, module, assembly) depends on component \textit{B}, we say that \textit{A} is coupled to \textit{B}. Given poor design, it also means that a change in \textit{B} will cause a cascade of changes in \textit{A}. As much as possible, we want to avoid cascading changes.
+Figure \ref{fig:wia_early_layer_deps} shows what will be described in the chapter about the two-layered architecture (Chapter \ref{ch:2_layered}).
 
 
 \section{Managing Dependencies}
@@ -251,7 +218,7 @@ public final class ConfirmDetectionController
 \label{lst:confirm-detection-controller}
 \end{minipage}
 
-Here a JavaFX controller in \texttt{presentation} imports a concrete DAO from \texttt{persistence}. That single \texttt{import} already couples the UI to a persistence-layer type. If we make a change to the \texttt{JdbcKaijuDao} class, we may need to edit the controller to ensure it still works.
+Here a JavaFX controller in \texttt{presentation} imports a concrete DAO class (Data Access Object) from \texttt{persistence}. That single \texttt{import} already couples the UI to a persistence-layer type. If we make a change to the \texttt{JdbcKaijuDao} class, we may need to edit the controller to ensure it still works.
 
 Dependencies are not inherently bad---software must connect---but their \textit{direction} and \textit{density} determine whether change stays local, or if it cascades through the system.
 
@@ -259,7 +226,9 @@ Tight coupling and circular dependencies are especially costly. If \textit{prese
 
 And so, a big part of defining your software architecture is managing dependencies and keeping them in check.
 
-In architecture diagrams, we usually draw dependencies as full drawn lines, with an arrow pointing from the dependent class to the class it depends on. See Figure \ref{fig:wia_dependency_direction} for an example.
+In architecture diagrams, we usually draw dependencies as full drawn lines, with an arrow pointing from the dependent class to the class it depends on. You may be used to different kinds of arrows in UML, dependency, association, aggregation, composition, etc, but for architecture diagrams, we use the simplest arrow possible: a full drawn line with an arrow pointing from the dependent class to the class it depends on. It is not relevant which kind of dependency is present, only that there is one. 
+
+See Figure \ref{fig:wia_dependency_direction} for an example.
 
 \begin{figure}[htbp]
     \centering
@@ -276,9 +245,9 @@ In architecture diagrams, we usually draw dependencies as full drawn lines, with
             text depth=0.25ex
         }
     ]
-        \node[box] (pres) {\textbf{Presentation}};
-        \node[box, below=of pres] (biz) {\textbf{Business logic}};
-        \node[box, below=of biz] (pers) {\textbf{Persistence}}; 
+        \node[box, fill=yellow!40] (pres) {\textbf{Presentation}};
+        \node[box, below=of pres, fill=red!25] (biz) {\textbf{Business logic}};
+        \node[box, below=of biz, fill=blue!25] (pers) {\textbf{Persistence}}; 
         \draw[-{Stealth}, thick] (pres.south) -- (biz.north);
         \draw[-{Stealth}, thick] (biz.south) -- (pers.north);
     \end{tikzpicture}
@@ -286,90 +255,21 @@ In architecture diagrams, we usually draw dependencies as full drawn lines, with
     \label{fig:wia_dependency_direction}
 \end{figure}
 
-This diagram explains, that classes belonging to the \textit{presentation} layer may depend on classes belonging to the \textit{business logic} layer. But \textit{presentation} classes may \textbf{not} depend on \textit{persistence} classes directly, as there is no arrow.
+Figure \ref{fig:wia_dependency_direction} explains, that classes belonging to the \textit{presentation} layer may depend on classes belonging to the \textit{business logic} layer. But \textit{presentation} classes may \textbf{not} depend on \textit{persistence} classes directly, as there is no arrow.
 
 Similarly, classes in the \textit{persistance} layer knows nothing about classes in either the \textit{presentation} or \textit{business logic} layers, as there is no arrow.
 
+\subsection{Strict and relaxed layering}
+\label{sec:wia_strict_and_relaxed_layering}
 
-
-
-\section{Defining a Layer}
-\label{sec:wia_defining_a_layer}
-
-I have mentioned layers briefly already, it is part of the architecture terminology. So, let's explore what they are and how they work. In its shortest form, it is simply a way to group related code together.
-
-\begin{quote}
-    \textit{A layer is a collection of related components responsible for a specific aspect of the system, arranged so that dependencies flow in a controlled direction between layers.}
-\end{quote}
-
-A house is divided into rooms, and most rooms have a specific purpose. When we add something new, we usually put it in the right room. We do not put a toilet in the living room or a stove in the bedroom. If I buy a new rice cooker, it goes into the kitchen, ideally, because it is used there. 
-
-Now, I want a new man-cave, for my board games collection, gaming consoles, and a big screen. Where should I put it? My wife will definitely complain about her feng-shui if I add this to the living room. So, I build a new room in the basement (man-caves are best kept in basements, after all).
-
-There is a place for everything, and everything has a place---unless the house has become chaotic.
-
-\begin{figure}[htbp]
-    \centering
-    \includegraphics[width=0.6\textwidth]{assets/ChaoticHouse.jpg}
-    \caption{When rooms lose their purpose, the house becomes hard to live in.}
-    \label{fig:wia_chaotic_house}
-\end{figure}
-
-In software, instead of rooms, we often use \textit{layers}. Each layer has a specific purpose. This is a very common approach, even when the exact set of layers differs between applications. For us at this stage, a layer is first expressed as a package (or a group of packages), for example: one for presentation, one for persistence, one for business logic. See Figure \ref{fig:wia_layer_packages} for an example.
-
-\needspace{8\baselineskip}
-\begin{figure}[ht]
-\centering
-\begin{minipage}{0.8\textwidth}
-\dirtree{%
-.1 \foldericon\ src/.
-.2 \foldericon\ presentation/.
-.2 \foldericon\ persistence/.
-.2 \foldericon\ application/.
-}
-\end{minipage}
-\caption{A simple package layout reflecting the layers.}
-\label{fig:wia_layer_packages}
-\end{figure}
-
-Packages are fine for smaller systems, but as they grow, you may want upgrade a layer to a module (Java) or an assembly (C\#). 
-
-Over time, you may also want to add more layers. A common one is a variation of \texttt{domain}, \texttt{model} or \texttt{entities}, different name for the same thing. Here you would put the classes that model the business domain, such as Kaiju, Breach, and Mission. There is no hard limit to the number of layers you can have.
-
-And you may realize a layer should be sub-divided into smaller separate parts. Both parts may be related to business logic, but they perform two very different jobs. You would then benefit from organizing each layer into sub-packages, or sub-layers.
-
-We usually draw layered architectures as boxes stacked or arranged with arrows between them. Classes in one layer use classes in a \textit{lower} layer. There is a strong convention that dependency arrows point \textbf{downwards}.
-
-An early student-friendly layout for Abyssal Watch may look like Figure~\ref{fig:wia_early_layer_deps}: presentation and persistence both depend on domain types (such as \texttt{Kaiju} and \texttt{Breach}), and presentation may also call persistence to load and save. Domain sits at the bottom of the dependency graph. 
-
-\begin{figure}[htbp]
-    \centering
-    \begin{tikzpicture}[
-        box/.style={draw, rounded corners, minimum width=3.0cm,
-            minimum height=0.95cm, align=center, font=\small}
-    ]
-        \node[box, fill=yellow!40] (pres) at (0,2.4) {Presentation};
-        \node[box, fill=blue!25] (pers) at (-2.2,0.6) {Persistence};
-        \node[box, fill=green!30] (dom) at (2.2,0.6) {Domain};
-        \draw[-{Stealth}, thick] (pres) -- (pers);
-        \draw[-{Stealth}, thick] (pres) -- (dom);
-        \draw[-{Stealth}, thick] (pers) -- (dom);
-    \end{tikzpicture}
-    \caption{An early layered shape: arrows point downward; domain is shared.}
-    \label{fig:wia_early_layer_deps}
-\end{figure}
-
-Figure \ref{fig:wia_early_layer_deps} shows what will be described in the chapter about the two-layered architecture (Chapter \ref{ch:2_layered}), as we generally do not count the entities as a separate layer. I am not sure why, but perhaps it is because they are not strictly needed. You \textit{can} create an application without specific classes for domain entities, but it is a good idea to have them, as they make the code clearer.
-
-As systems grow, we often introduce a dedicated business/application layer between presentation and persistence so that rules no longer live in controllers. That yields a stricter stack---Presentation $\rightarrow$ Business $\rightarrow$ Persistence---which later chapters develop (Chapter \ref{ch:2_layered} and Chapter \ref{ch:3_layered}).
-
-Two common layering disciplines are:
+Two common layering disciplines are shown in Figure \ref{fig:wia_strict_vs_relaxed}.
 
 \begin{description}
     \item[Strict layering] A layer may talk only to the layer immediately below it. Presentation calls business logic; business logic calls persistence; presentation does not call persistence directly.
-    \item[Relaxed layering] A layer may bypass intermediate layers and reach deeper ones. Presentation might call persistence for a simple read while still using business logic for writes that enforce rules.
+    \item[Relaxed layering] A layer may bypass intermediate layers and reach deeper ones. Presentation might call persistence for a simple read while still using business logic for writes that enforce rules. Sometimes, this is also considered an allowed \textit{transitive dependency}, and is not always shown in the diagram.
 \end{description}
 
+\needspace{20\baselineskip}
 \begin{figure}[htbp]
     \centering
     \begin{tikzpicture}[
@@ -377,16 +277,16 @@ Two common layering disciplines are:
             minimum height=0.85cm, align=center, font=\small}
     ]
         \node[font=\small\bfseries] at (0,4.8) {Strict};
-        \node[box] (s1) at (0,3.4) {Presentation};
-        \node[box] (s2) at (0,1.7) {Business};
-        \node[box] (s3) at (0,0.0) {Persistence};
+        \node[box, fill=yellow!40] (s1) at (0,3.4) {Presentation};
+        \node[box, fill=red!25] (s2) at (0,1.7) {Business};
+        \node[box, fill=blue!25] (s3) at (0,0.0) {Persistence};
         \draw[-{Stealth}, thick] (s1) -- (s2);
         \draw[-{Stealth}, thick] (s2) -- (s3);
 
         \node[font=\small\bfseries] at (5.2,4.8) {Relaxed};
-        \node[box] (r1) at (5.2,3.4) {Presentation};
-        \node[box] (r2) at (5.2,1.7) {Business};
-        \node[box] (r3) at (5.2,0.0) {Persistence};
+        \node[box, fill=yellow!40] (r1) at (5.2,3.4) {Presentation};
+        \node[box, fill=red!25] (r2) at (5.2,1.7) {Business};
+        \node[box, fill=blue!25] (r3) at (5.2,0.0) {Persistence};
         \draw[-{Stealth}, thick] (r1) -- (r2);
         \draw[-{Stealth}, thick] (r2) -- (r3);
         \draw[-{Stealth}, thick, dashed]
@@ -397,7 +297,7 @@ Two common layering disciplines are:
     \label{fig:wia_strict_vs_relaxed}
 \end{figure}
 
-Strict layering maximises predictability; relaxed layering can reduce boilerplate for simple paths but weakens the guarantee that all rules sit behind one door. Later chapters choose concrete layering styles and show trade-offs in Abyssal Watch code.
+Strict layering maximises predictability; relaxed layering can reduce boilerplate for simple paths but weakens the guarantee that all rules sit behind one door. Later chapters choose concrete layering styles and show trade-offs.
 
 \section{Code Organization: Packages, Modules, and Assemblies}
 \label{sec:wia_code_organization}
@@ -416,79 +316,331 @@ In Java we organise code into packages; in C\# we use namespaces, but also physi
     \item find existing code we need to modify.
 \end{itemize}
 
-Just like everywhere else in your life, things are easier, if you are organized.
+Just like everywhere else in your life, things are easier, if you are organized. Within each layer we usually add further sub-packages as the system grows, so related classes stay findable. Figure \ref{fig:wia_packages_by_layer} shows an example of a package layout by layer.
 
-Within each layer we usually add further sub-packages as the system grows, so related classes stay findable. An alternative is organising by feature (sometimes called vertical slicing). Each feature owns the presentation, domain, and persistence pieces it needs:
-
-\needspace{10\baselineskip}
+\needspace{8\baselineskip}
 \begin{figure}[ht]
 \centering
 \begin{minipage}{0.8\textwidth}
 \dirtree{%
 .1 \foldericon\ src/.
-.2 \foldericon\ confirmdetection/.
-.3 \foldericon\ presentation/.
-.3 \foldericon\ domain/.
-.3 \foldericon\ persistence/.
-.2 \foldericon\ triangulation/.
-.3 \foldericon\ presentation/.
-.3 \foldericon\ domain/.
-.3 \foldericon\ persistence/.
+.2 \foldericon\ businesslogic/.
+.2 \foldericon\ persistence/.
+.2 \foldericon\ presentation/.
 }
 \end{minipage}
-\caption{Organising packages by feature (vertical slices).}
-\label{fig:wia_packages_by_feature}
+\caption{A simple package layout.}
+\label{fig:wia_packages_by_layer}
 \end{figure}
 
-Neither layout is universally ``correct.'' Layer packages emphasise shared technical roles; feature packages emphasise delivering one scenario (such as Confirm Detection) as a cohesive unit. What matters is that the physical layout reflects and protects the architectural intent we claim to have.
 
 \subsection{Modules and Assemblies: Stronger Boundaries}
 \label{sec:wia_modules_assemblies}
 
-Packages are conventions enforced by discipline and code review. Modern languages can enforce boundaries at compile time:
+Packages are conventions enforced by discipline and code review. It is very easy to import something from a different package, even if it is not allowed according to the architecture. Often, a more strict approach is beneficial, and modern languages can enforce boundaries at compile time:
 
 \begin{itemize}
-    \item \textbf{Java modules} (Project Jigsaw, \texttt{module-info.java}) declare which packages are exported and which modules may be required.
-    \item \textbf{C\# assemblies} (projects / \texttt{.dll} outputs) create compile-time walls between parts of a solution.
+    \item \textbf{Java modules} declare which packages are exported and which modules may be required. The compiler will then simply not allow you to import a package that is not exported.
+    \item \textbf{C\# assemblies} create compile-time walls between parts of a solution. Here you have to add explicit references to the other assemblies, and the compiler will not allow you to import a class from an assembly that is not referenced.
 \end{itemize}
 
 With both modules and assemblies, we can make the compiler enforce the dependencies between the layers, disallowing an accidental dependency, which is not explicitly allowed.
 
 When Abyssal Watch grows beyond a course assignment, modules or assemblies help ensure that presentation cannot reach deep into persistence internals, or that domain code cannot import a UI toolkit, even if someone forgets the team's folder convention. In this book we primarily demonstrate packages, and we mention modules and assemblies when stronger enforcement becomes relevant.
 
-\section{Testability as an Architectural Quality Metric}
-\label{sec:wia_testability}
+\section{The Core Triad: Presentation, Persistence, and Domain}
+\label{sec:wia_core_triad}
 
-Architecture is not only about diagrams. It shows up when we try to test.
+Almost every business application must handle three fundamental areas of responsibility. We often name them \texttt{presentation}, \texttt{persistence}, and \texttt{business logic}. You have seen these in diagrams above, but let's look a little closer. 
 
-Suppose we want a unit test for INV-04: a newly confirmed Kaiju must reference exactly one origin Breach. If writing that test requires spinning up a real database, mocking three external telemetry services, and booting a web server, we are smelling bad architecture. The business rule is entangled with infrastructure.
+Terminology varies between teams, architectual styles, and books, especially the \texttt{business logic}, which is also often called \texttt{application}, \texttt{domain}, \texttt{use cases}, and even more. But the jobs are pretty much the same, though where each specific role is placed varies depending on the architectural style and design decisions:
 
-Good architecture makes core rules easy to test in isolation. We should be able to construct a Breach and a Kaiju confirmation in memory and assert the invariant in milliseconds. Integration tests still matter for persistence and UI wiring, but they should not be the only way to verify mission-critical policy.
+\begin{description}
+    \item[Presentation (UI / API)] How users or external systems interact with the application. Classes that read input and display or return results belong here: a console UI early on, a JavaFX screen where an operator confirms a detection, or a Web API endpoint that accepts the same command from a client application.
+    \item[Business logic] The rules, calculations, workflows, and types that represent real-world concepts and give the software its value. 
+    \item[Persistence (data / infrastructure)] How data is stored and retrieved: databases, files, message stores. Classes in this layer are responsible for saving and loading data, for example saving a confirmed Kaiju to the database and loading a Breach by id belong here. If you use a relational database, your SQL statements will be here.
+\end{description}
 
-\tododiagram{Testability contrast: tangled setup (DB + server + UI) to test INV-04 vs isolated domain test with in-memory entities.}
+How we organize these responsibilities is a matter of style, and the following chapters will explore several different styles in more detail.
+Figure \ref{fig:wia_core_triad} shows a common diagram, for a "layered" architecture (see Chapter \ref{ch:three_layered} for more details), where the presentation layer is on top, the business logic layer in the middle, and the persistence layer at the bottom. The persistence then talks to the database. Different styles draw the parts in different ways, but the core idea is the same. 
+
 \begin{figure}[htbp]
     \centering
     \begin{tikzpicture}[
-        box/.style={draw, rounded corners, minimum width=2.6cm,
-            minimum height=0.75cm, align=center, font=\scriptsize}
+        node distance=0.55cm,
+        box/.style={
+            draw, 
+            rounded corners, 
+            minimum width=3.0cm,
+            align=center, 
+            font=\small,
+            % Add these two lines to ensure vertical centering
+            text height=1.5ex,
+            text depth=0.25ex
+        },
+        db/.style={
+            cylinder,
+            shape border rotate=90,
+            aspect=0.25,
+            draw,
+            minimum width=2.0cm,
+            minimum height=0.0cm,
+            align=center,
+            font=\small,
+            text height=1.5ex,
+            text depth=0.25ex
+        }
     ]
-        \node[font=\small\bfseries] at (0,2.4) {Smell};
-        \node[box] (t1) at (0,1.5) {Web server};
-        \node[box] (t2) at (0,0.5) {Real database};
-        \node[box] (t3) at (0,-0.5) {INV-04 assert};
-        \draw[-{Stealth}, thick, red!70!black] (t1) -- (t2);
-        \draw[-{Stealth}, thick, red!70!black] (t2) -- (t3);
-
-        \node[font=\small\bfseries] at (5.0,2.4) {Prefer};
-        \node[box] (g1) at (5.0,1.0) {In-memory Breach};
-        \node[box] (g2) at (5.0,0.0) {INV-04 assert};
-        \draw[-{Stealth}, thick, blue!60!black] (g1) -- (g2);
+        \node[box, fill=yellow!40] (pres) {\textbf{Presentation}};
+        \node[box, below=of pres, fill=red!25] (biz) {\textbf{Business logic}};
+        \node[box, below=of biz, fill=blue!25] (pers) {\textbf{Persistence}};
+        \node[db, below=of pers, fill=lightgray!50] (database) {\textbf{Database}};
+        \draw[-{Stealth}, thick] (pres.south) -- (biz.north);
+        \draw[-{Stealth}, thick] (biz.south) -- (pers.north);
+        \draw[-{Stealth}, thick] (pers.south) -- (database.north);
     \end{tikzpicture}
-    \caption{Difficulty testing a business rule in isolation is an architectural signal.}
-    \label{fig:wia_testability}
+    \caption{The core triad for a typical business application}
+    \label{fig:wia_core_triad}
 \end{figure}
 
-For students, this metric is often more persuasive than abstract talk of ``maintainability'': tangled architecture wastes hours in the debugger; separable architecture turns invariants into fast, reliable tests.\todoinref{Link to unit-testing chapter when available}
+When these three concerns are mixed in one place---a controller that paints the UI, accepts input, enforces rules, and runs SQL---we risk the dreaded big ball of mud. Organizing responsibilities is the foundational step of architecture. 
+
+We have not yet chosen layered, hexagonal, or any other style; we have only agreed that interaction, rules, and storage are different jobs and we need to be careful about how they interact with each other.
+
+A simple package layout that reflects the triad might look like this:
+
+\needspace{8\baselineskip}
+\begin{figure}[ht]
+\centering
+\begin{minipage}{0.8\textwidth}
+\dirtree{%
+.1 \foldericon\ src/.
+.2 \foldericon\ businesslogic/.
+.2 \foldericon\ persistence/.
+.2 \foldericon\ presentation/.
+}
+\end{minipage}
+\caption{A simple package layout reflecting the core triad.}
+\label{fig:wia_triad_packages}
+\end{figure}
+
+\subsection{What is business logic?}
+\label{sec:wia_business_logic}
+
+Business logic (also called domain rules or business rules) is the part of the software that encodes how the organisation's real-world policies work: what is allowed, what must be true, and how processes may move forward. Presentation is about how we ask for input and show results. Persistence is about how we store and retrieve data. Those are mechanisms. Business logic is the decisions and constraints that give the application its meaning.
+
+Everyday systems make this easy to recognise. In a web shop we might require that 
+
+\begin{itemize}
+    \item A customer cannot check out with an empty cart.
+    \item Discount codes expire after a given date.
+    \item Stock levels cannot go negative.
+    \item Purchasing x items of a product will apply a discount of y percent.
+    \item The customer cannot enter a country that is not supported by the shipping company.
+    \item The email address must be valid.
+\end{itemize}
+
+In a library system a member may borrow at most $N$ books, overdue items may block new loans until they are returned and the fine is paid. There may be a difference between adult and child loaner cards, and different loan periods for different types of items. If a book is not available, the member may reserve it, and it will be held for them for a given period of time, which means that if another member attempts to borrow it, that will be denied.
+
+In banking, a withdrawal often cannot exceed the account balance (or must respect an explicit overdraft policy), and a transfer may require matching account currencies. There may be a limit on the number of transactions per day, or the amount of money that can be transferred in a single transaction. There may be a limit on the number of withdrawals per day, or the amount of money that can be withdrawn in a single transaction.
+
+Abyssal Watch has the same kind of rules, only in our domain language:
+
+\begin{itemize}
+    \item \textbf{INV-03 (Carrier capacity):} a Command Carrier cannot have more deployed Scout Vessels than its \texttt{DeploymentCapacity}.
+    \item \textbf{INV-04 (Kaiju origin link):} when we confirm a first detection (SCN-02), a Kaiju must reference exactly one origin Breach.
+    \item \textbf{INV-05 (Mission completion gate):} a Mission cannot transition to \texttt{Completed} until all deployed Scout Vessels are recovered or declared lost.
+    \item \textbf{Lifecycle guard:} a mission may move from Briefed to Deployed only if the planned deployments fit the selected Command Carrier's capacity.
+\end{itemize}
+
+These rules are business logic, and different architectural styles will organize these rules one way or another. If we bury them in a JavaFX controller or scatter them across SQL statements, every new UI or storage choice risks reinventing---or silently breaking---the same policies. Keeping business logic in one place is what lets Confirm Detection behave consistently whether an operator uses a desktop screen or a Web API.
+
+
+\subsection{Adding the Entities Layer}
+\label{sec:wia_domain_layer}
+
+Depending on the architectural style and design decisions, the entities layer may contain both the business logic and the domain entities. Or, it may just be the domain entities, with the business logic in the business logic layer.
+
+This entities layer is also called \textit{models} or \textit{domain}.
+
+If we keep the business logic in its own layer, then the entities layer contains the classes that represent the real-world objects. Here you will find the classes that represent the Kaiju, the Breach, the Mission, the Scout Vessel, etc.
+
+Alternatively, you will find classes which matches the tables in the database. This depends on your focus. Is your architecture a database-first approach, or a domain-first approach? Different architectural styles will handle this differently.
+
+Either way, this layer contains the classes that contains the data, the system must work with and modify. If we add a "database-first \textit{entities}" layer, the diagram will then look like figure \ref{fig:wia_entities_layer}.
+
+\begin{figure}[htbp]
+    \centering
+    \begin{tikzpicture}[
+        node distance=0.55cm,
+        box/.style={
+            draw, 
+            rounded corners, 
+            minimum width=3.0cm,
+            align=center, 
+            font=\small,
+            text height=1.5ex,
+            text depth=0.25ex
+        },
+        db/.style={
+            cylinder,
+            shape border rotate=90,
+            aspect=0.25,
+            draw,
+            minimum width=2.0cm,
+            minimum height=0.0cm,
+            align=center,
+            font=\small,
+            text height=1.5ex,
+            text depth=0.25ex
+        }
+    ]
+        \node[box, fill=yellow!40] (pres) {\textbf{Presentation}};
+        \node[box, below=of pres, fill=red!25] (biz) {\textbf{Business logic}};
+        \node[box, below=of biz, fill=blue!25] (pers) {\textbf{Persistence}}; 
+        \node[box, below=of pers, fill=green!30] (entities) {\textbf{Entities}}; 
+        \node[db, below=of entities, fill=lightgray!50] (database) {\textbf{Database}};
+
+        \draw[-{Stealth}, thick] (pres.south) -- (biz.north);
+        \draw[-{Stealth}, thick] (biz.south) -- (pers.north);
+        \draw[-{Stealth}, thick] (pers.south) -- (entities.north);
+        \draw[-{Stealth}, thick] (entities.south) -- (database.north);
+    \end{tikzpicture}
+    \caption{Adding an entities layer to the core triad}
+    \label{fig:wia_entities_layer}
+\end{figure}
+
+But, now the entities are at the bottom, and the business logic needs to work with them. Is this possible according to the diagram? Yes, probably, it should be. 
+
+We can talk about \textit{transitive dependencies} between layers here. A transitive dependency is when a layer \textit{A} depends on a layer \textit{B}, and layer \textit{B} depends on a layer \textit{C}. In Figure \ref{fig:wia_entities_layer}, the business logic layer depends on the persistence layer, and the persistence layer depends on the entities layer. That means the business logic layer can work with the entities layer. It is an implicit dependency, but it is there. The problem is, not all transitive dependencies are allowed.
+
+Between other layers, this transitivity should not be allowed. For example, the presentation layer may not be allowed to use anything from the persistence layer. Though, again, it depends on the architectural style and design decisions.
+
+We could clarify this, by making all dependencies explicit, creating a dependency from business logic to entities, as
+
+\begin{figure}[htbp]
+    \centering
+    \begin{tikzpicture}[
+        node distance=0.55cm,
+        box/.style={
+            draw,
+            rounded corners,
+            minimum width=3.0cm,
+            align=center,
+            font=\small,
+            text height=1.5ex,
+            text depth=0.25ex
+        },
+        db/.style={
+            cylinder,
+            shape border rotate=90,
+            aspect=0.25,
+            draw,
+            minimum width=2.0cm,
+            minimum height=0.0cm,
+            align=center,
+            font=\small,
+            text height=1.5ex,
+            text depth=0.25ex
+        }
+    ]
+        \node[box, fill=yellow!40] (pres) {\textbf{Presentation}};
+        \node[box, below=of pres, fill=red!25] (biz) {\textbf{Business logic}};
+        \node[box, below=of biz, fill=blue!25, xshift=-2.0cm] (pers) {\textbf{Persistence}};
+        \node[box, below=of biz, fill=green!30, xshift=2.0cm] (entities) {\textbf{Entities}};
+        \node[db, below=of biz, fill=lightgray!50, yshift=-1.5cm] (database) {\textbf{Database}};
+
+        \draw[-{Stealth}, thick] (pres.south) -- (biz.north);
+        \draw[-{Stealth}, thick] (biz.south) -- (pers.north);
+        \draw[-{Stealth}, thick] (biz.south) -- (entities.north);
+        \draw[-{Stealth}, thick] (pers.south) -- (database.north);
+        \draw[-{Stealth}, thick] (entities.south) -- (database.north);
+        \draw[-{Stealth}, thick] (pers.east) -- (entities.west);
+    \end{tikzpicture}
+    \caption{Making the business logic dependency on entities explicit}
+    \label{fig:wia_explicit_entity_deps}
+\end{figure}
+
+\subsection{Evolving to the Infrastructure Layer}
+
+Most systems need to persist data, and so we often introduce a persistence layer. But, as systems evolve, they may need to use other mechanisms too, which do not fit into any of the existing layers. This is where the infrastructure layer comes in. This is more of a "catch-all" layer, where we put anything that the system needs to reach the outside world, for example:
+
+\begin{itemize}
+    \item External APIs
+    \item Sending emails
+    \item External databases
+    \item File IO
+    \item Communication with other systems
+\end{itemize}
+
+Updating the diagram, we find that the \textit{persistence} layer has been absorbed by the \textit{infrastructure} layer. The \textit{infrastructure} layer will then often be divided into several separate parts, for each of these reach-the-outside-world mechanisms. See figure \ref{fig:wia_infrastructure_layer} for an example.
+
+\begin{figure}[htbp]
+    \centering
+    \begin{tikzpicture}[
+        node distance=0.55cm,
+        box/.style={
+            draw, 
+            rounded corners, 
+            minimum width=3.0cm,
+            align=center, 
+            font=\small,
+            text height=1.5ex,
+            text depth=0.25ex
+        },
+        subbox/.style={
+            draw,
+            rounded corners,
+            minimum width=0.75cm,
+            minimum height=0.6cm,
+            align=center,
+            font=\footnotesize,
+            text height=1.5ex,
+            text depth=0.25ex
+        }
+    ]
+        % Main top layers
+        \node[box, fill=yellow!40] (pres) {\textbf{Presentation}};
+        \node[box, below=of pres, fill=red!25] (biz) {\textbf{Business logic}};
+
+        % Parent Infrastructure Container Box (centered below 'biz')
+        \node[box, below=0.55cm of biz,
+              minimum width=4.7cm,
+              minimum height=1.5cm,
+              fill=teal!30] (pers) {};
+
+        % Place the "Infrastructure" title inside at the top of the container
+        \node[font=\small\bfseries, anchor=north] at ([yshift=-6pt]pers.north) {Infrastructure};
+
+        % Sub-boxes positioned relative to the center of the container box
+        \node[subbox, fill=cyan!30] at ([yshift=-0.35cm, xshift=0.33cm]pers.center) (email) {Email};
+        \node[subbox, left=0.2cm of email, fill=magenta!50] (db) {Persistence};
+        \node[subbox, right=0.2cm of email, fill=lime!40] (fileio) {FileIO};
+
+        % Connectors
+        \draw[-{Stealth}, thick] (pres.south) -- (biz.north);
+        \draw[-{Stealth}, thick] (biz.south) -- (pers.north);
+    \end{tikzpicture}
+
+    \caption{Adding an infrastructure layer to the core triad}
+    \label{fig:wia_infrastructure_layer}
+\end{figure}
+
+It should be evident, as your system grows, you may need to evolve it beyond the basic three layers. You may need to introduce sub-layers, or very slim layers sandwiched in between the existing layers.
+
+\section{Coupling and Cohesion}
+\label{sec:wia_coupling_cohesion}
+
+Before we discuss styles and patterns, we need two everyday metrics for judging structure.
+
+\begin{description}
+    \item[Cohesion] Do things that belong together live together? High cohesion means a class or module has a single, well-defined job. What actually belongs together is a matter of judgement. You will see in the upcoming chapters that architectural styles have different opinions on what belongs together.
+    \item[Coupling] How independently can different parts of the system change? Low coupling means changing one module does not accidentally break five others. If renaming a database column forces us to edit JavaFX controllers, coupling is too high. 
+\end{description}
+
+We prefer low coupling, and various techniques are available to achieve it. If a component \textit{A} (class, package, module, assembly) depends on component \textit{B}, we say that \textit{A} is coupled to \textit{B}. Given poor design, it also means that a change in \textit{B} will cause a cascade of changes in \textit{A}. As much as possible, we want to avoid cascading changes.
+
+
 
 \section{Looking Ahead}
 \label{sec:wia_looking_ahead}
@@ -497,12 +649,9 @@ We now have the building blocks:
 
 \begin{itemize}
     \item architecture as hard-to-change decisions and an investment in cheaper future change,
-    \item the presentation / domain / persistence triad,
+    \item the presentation / business logic / persistence triad,
     \item coupling, cohesion, and dependency direction,
-    \item layers, packages, and boundaries,
-    \item testability as feedback on whether the structure works.
+    \item layers by packages, modules, or assemblies,
 \end{itemize}
 
-The following chapters turn these ideas into concrete architectural styles. Layered architectures arrange the triad as stacked layers with explicit dependency rules.\todoinref{2-layered and 3-layered chapters} Hexagonal and Clean Architecture push further on protecting the domain and inverting dependencies so that details plug into policy rather than the reverse.\todoinref{Hexagonal / Clean Architecture chapters}
-
-As we study each style, keep asking the same questions this chapter introduced: What is hard to change? Where are the boundaries? Which way do dependencies point? Can we test the rules without the database? Those questions matter more than any single diagram.
+The following chapters turn these ideas into concrete architectural styles. Each style should hopefully teach you a few design principles, and some trade-offs. In the end you are then free to mix and match the styles, and create your own architecture that best fits your needs.
