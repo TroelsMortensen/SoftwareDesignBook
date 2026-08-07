@@ -5,6 +5,8 @@ The 2-layered architecture is a practical starting point for student projects an
 
 In this chapter, we start with this minimal shape and then evolve it by introducing entities as a dedicated module. This gives us a bridge from simple layered systems toward richer architectural styles.
 
+The 2-layered approach gives us speed and clarity early on, but it is intentionally limited.\autocite{fowler2002patterns}
+
 \section{Why We Start with Two Layers}
 \label{sec:2_layered_why}
 
@@ -61,6 +63,38 @@ The persistence layer has one core responsibility: \textbf{persist entities}. It
 
 This layer should focus on persistence concerns such as saving, retrieving, filtering, sorting the data. It should not contain user-interface behavior. It should not contain business logic.
 
+The methods found in the persistence layer will often be a standard set of CRUD operations per entity type. You should expect to find methods like
+
+\begin{itemize}[itemsep=0pt, parsep=0pt]
+    \item \texttt{saveKaiju(Kaiju kaiju) : void}
+    \item \texttt{findKaijuById(String id) : Kaiju}
+    \item \texttt{findAllKaiju() : List<Kaiju>}
+    \item \texttt{updateKaiju(Kaiju kaiju) : void}
+    \item \texttt{deleteKaiju(String id) : void}
+    \vspace{0.6em}
+    \item \texttt{saveBreach(Breach breach) : void}
+    \item \texttt{findBreachById(String id) : Breach}
+    \item \texttt{findAllBreaches() : List<Breach>}
+    \item \texttt{updateBreach(Breach breach) : void}
+    \item \texttt{deleteBreach(String id) : void}
+    \vspace{0.6em}
+    \item \texttt{saveScoutVessel(ScoutVessel scoutVessel) : void}
+    \item \texttt{findScoutVesselById(String id) : ScoutVessel}
+    \item \texttt{findAllScoutVessels() : List<ScoutVessel>}
+    \item \texttt{updateScoutVessel(ScoutVessel scoutVessel) : void}
+    \item \texttt{deleteScoutVessel(String id) : void}
+\end{itemize}
+
+And so on. Notice how the methods repeat for each entity type. Our storage mechanism performs a fairly simple task, and the methods reflect that.
+
+You may occasionally find a need for other methods, like \texttt{findKaijuByCodename(String codename) : Kaiju}, and you are welcome to add them. 
+
+The methods that returns multiple entities will sometimes take search parameters. For example, the \texttt{findAllScoutVessels()} method might take a \texttt{String missionStatus} parameter to search for scout vessels by their mission status.
+
+A common mistake is to add methods, which also perform business logic. For example, a method called \texttt{deleteScoutVesselIfDestroyed()} might be tempted to check if the scout vessel is destroyed, and if so, delete it. But this is business logic, and it should not be in the persistence layer. Instead, the presentation layer should contain that if-statement, to check if the scout vessel is destroyed, and if so, tell the persistence layer to delete it.
+
+A method like \texttt{addKaijuIfNotExists()} might be tempted to check if the Kaiju already exists, and if not, create it. But this is business logic, and it should not be in the persistence layer. Here, the presentation layer could attempt to load the Kaiju from persistence, and if none is found, create it and persist it.
+
 \subsection{Java Example from the Presentation Layer}
 \label{sec:2_layered_javafx_example}
 
@@ -101,8 +135,8 @@ public final class ConfirmDetectionController
 \label{lst:2-layered-confirm-detection-shell}
 \end{minipage}
 
-The event handler in Code snippet~\ref{lst:2-layered-confirm-detection-validate}
-reads the form fields and validates them before touching persistence.
+The first part of the event handler in Code snippet~\ref{lst:2-layered-confirm-detection-validate}
+reads the form fields and validates them before validating the input and touching persistence.
 
 \needspace{28\baselineskip}
 \vspace{0.75\baselineskip}
@@ -149,7 +183,7 @@ public void onConfirmDetection()
 \end{minipage}
 
 After validation, the same method continues in Code snippet~\ref{lst:2-layered-confirm-detection-persist}:
-it loads the breach, creates and confirms a \texttt{Kaiju}, persists it, and reports success to the operator.
+it loads the breach, creates and confirms a \texttt{Kaiju}, persists it, and reports success to the operator. In this code snippet, I have used the \textit{Data Access Object} (DAO) pattern (see chapter \ref{ch:data-access-object}\todoinref{Add link to DAO chapter}) to load the breach and save the Kaiju. A simpler approach is just \textit{one} \texttt{DataManager} class, which is responsible for handling persistence operations for all entities.
 
 \needspace{22\baselineskip}
 \vspace{0.75\baselineskip}
@@ -184,149 +218,184 @@ it loads the breach, creates and confirms a \texttt{Kaiju}, persists it, and rep
     );
 }
 \end{ridercode}
-\captionof{codesnippet}{\texttt{onConfirmDetection} loads, acts, and persists}
+\captionof{codesnippet}{2nd half of\texttt{onConfirmDetection} loads, acts, and persists}
 \label{lst:2-layered-confirm-detection-persist}
 \end{minipage}
 
 Together, Code snippets~\ref{lst:2-layered-confirm-detection-shell}--\ref{lst:2-layered-confirm-detection-persist}
 form the full example controller and implement the validate--load--act--persist sequence from Section~\ref{sec:2_layered_presentation_responsibilities}.
 
-The same responsibility can also be implemented in a Web API controller. The way we tell the system to execute the use case changes, but the intent remains the same: receive input, perform the action, and persist entities through persistence interfaces.
+The same responsibility can also be implemented in a Web API controller method. The way we tell the system to execute the use case changes, but the intent remains the same: receive input, validation, perform the action, and persist entities through persistence interfaces.
 
 \section{Step 2: Introduce Entities as a New Module}
 \label{sec:2_layered_step2_entities}
 
-Some software developers advocate keeping the data in simple data structures, such as maps, and not use dedicated classes for the entities, such as \texttt{Kaiju}, \texttt{Breach}, etc. While, there are occasionally merits to this approach, I think it generally complicates rather than simplifies the code. And so, as systems grow, we usually discover that both presentation and persistence rely on the same domain concepts. At that point, we can introduce \texttt{entities} as a dedicated module and move shared domain types there.
+Some software developers advocate keeping the data in simple data structures (Data Oriented Programming \autocite{sharvit2022dataoriented}), such as maps (key-value pairs), and not use dedicated classes for the entities, such as \texttt{Kaiju}, \texttt{Breach}, etc. While, there are occasionally merits to this approach, I think it generally complicates rather than simplifies the code. It is often clear that both presentation and persistence rely on the same entities. To support this, we can introduce \texttt{entities} as a dedicated module and move shared entity types there.
 
 This will result in a package for the entities. Where we put that package is a matter of taste, and which design approach we are using. 
 
-If we model the entities from a domain model, not considering the persistence layer, we will put the entities package in the root of the project, giving it the same importance as the presentation and persistence packages. We might even call it \texttt{domain}.
+If we model the entities from a domain model, not considering the persistence layer, we will put the entities package in the root of the project, giving it the same importance as the presentation and persistence packages, see Figure \ref{fig:2_layered_early_layer_deps}. We might even call it \texttt{domain}.
 
-If we model the entities as data classes mirroring the tables in a database, we will put the entities package in a sub-package of the persistence package, as they are closely related to the persistence layer and the data storage mechanisms.
+If we model the entities as data classes mirroring the tables in a database, we will put the entities package in a sub-package of the persistence package, as they are closely related to the persistence layer and the data storage mechanisms (remember section \ref{sec:wia_coupling_cohesion}). See Figure \ref{fig:2_layered_contained_entities}.
 
-Neither approach is necessarily better than the other, and it is a matter of taste.
-
-\begin{figure}[htbp]
-    \centering
-    \begin{tikzpicture}[
-        box/.style={draw, rounded corners, minimum width=3.0cm,
-            minimum height=0.95cm, align=center, font=\small}
-    ]
-        \node[box, fill=yellow!40] (pres) at (0,2.4) {Presentation};
-        \node[box, fill=blue!25] (pers) at (-2.2,0.6) {Persistence};
-        \node[box, fill=green!30] (dom) at (2.2,0.6) {Entities};
-        \draw[-{Stealth}, thick] (pres) -- (pers);
-        \draw[-{Stealth}, thick] (pres) -- (dom);
-        \draw[-{Stealth}, thick] (pers) -- (dom);
-    \end{tikzpicture}
-    \caption{Introducing entities as a separate module.}
-    \label{fig:2_layered_early_layer_deps}
-\end{figure}
 
 \begin{figure}[htbp]
     \centering
-    \begin{tikzpicture}[
-        box/.style={draw, rounded corners, minimum width=3.0cm,
-            minimum height=0.95cm, align=center, font=\small},
-        container/.style={draw, rounded corners, fill=blue!25, align=center, font=\small}
-    ]
-        % Presentation box at the top
-        \node[box, fill=yellow!40] (pres) at (0,2.4) {Presentation};
-        
-        % Persistence container box (enclosing Entities)
-        \node[container, minimum width=3.0cm, minimum height=1.250cm] (pers) at (0,0.3) {};
-        \node[font=\small] at (0, 0.70) {Persistence};
-        
-        % Entities box nested inside Persistence
-        \node[box, fill=green!30, minimum width=2.0cm, minimum height=0.5cm] (dom) at (0, 0.05) {Entities};
-        
-        % Arrows
-        \draw[-{Stealth}, thick] (pres) -- (pers);
-    \end{tikzpicture}
-
-    \caption{Introducing entities as a contained in the persistence layer.}
-    \label{fig:2_layered_contained_entities}
+    \begin{minipage}[t]{0.48\textwidth}
+        \centering
+        \resizebox{\linewidth}{!}{%
+        \begin{tikzpicture}[
+            box/.style={draw, rounded corners, minimum width=3.0cm,
+                minimum height=0.95cm, align=center, font=\small}
+        ]
+            \node[box, fill=yellow!40] (pres) at (0,2.4) {Presentation};
+            \node[box, fill=blue!25] (pers) at (-2.2,0.6) {Persistence};
+            \node[box, fill=green!30] (dom) at (2.2,0.6) {Entities};
+            \draw[-{Stealth}, thick] (pres) -- (pers);
+            \draw[-{Stealth}, thick] (pres) -- (dom);
+            \draw[-{Stealth}, thick] (pers) -- (dom);
+        \end{tikzpicture}%
+        }
+        \caption{Introducing entities as a separate module.}
+        \label{fig:2_layered_early_layer_deps}
+    \end{minipage}%
+    \hfill
+    \begin{minipage}[t]{0.48\textwidth}
+        \centering
+        \begin{tikzpicture}[
+            box/.style={draw, rounded corners, minimum width=3.0cm,
+                minimum height=0.95cm, align=center, font=\small},
+            container/.style={draw, rounded corners, fill=blue!25, align=center, font=\small}
+        ]
+            \node[box, fill=yellow!40] (pres) at (0,2.4) {Presentation};
+            \node[container, minimum width=3.0cm, minimum height=1.250cm] (pers) at (0,0.3) {};
+            \node[font=\small] at (0, 0.70) {Persistence};
+            \node[box, fill=green!30, minimum width=2.0cm, minimum height=0.5cm] (dom) at (0, 0.05) {Entities};
+            \draw[-{Stealth}, thick] (pres) -- (pers);
+        \end{tikzpicture}
+        \caption{Introducing entities as a contained package in the persistence layer.}
+        \label{fig:2_layered_contained_entities}
+    \end{minipage}
 \end{figure}
 
-\subsection{Why Entities Move Out of Persistence}
-\label{sec:2_layered_why_entities_module}
-
-Entities represent business concepts, not storage technology. For example, \texttt{Kaiju}, \texttt{Breach}, and related identifiers are part of domain meaning used across the system.
-
-By placing entities in their own module:
-\begin{itemize}
-    \item presentation can work with domain concepts directly,
-    \item persistence can map those concepts to storage models,
-    \item and entities remain independent of GUI or database details.
-\end{itemize}
-
-\subsection{Updated Dependency Rules}
-\label{sec:2_layered_dependency_rules}
-
-After adding the entities module, dependency direction should stay explicit:
-\begin{itemize}
-    \item \texttt{presentation} may depend on \texttt{entities} and persistence contracts,
-    \item \texttt{persistence} may depend on \texttt{entities},
-    \item \texttt{entities} should not depend on \texttt{presentation} or \texttt{persistence}.
-\end{itemize}
+To make the abstract architecture diagrams in Figures \ref{fig:2_layered_early_layer_deps} and \ref{fig:2_layered_contained_entities} more concrete, we can represent the package structure, as seen in Figures \ref{fig:2_layered_package_entities_sibling} and \ref{fig:2_layered_package_entities_nested}.
 
 \begin{figure}[htbp]
-    \centering
-    \input{assets/layered2_dependency_rules}
-    \caption{Dependency direction after introducing entities.}
-    \label{fig:2_layered_dependency_rules}
+    \begin{minipage}[t]{0.48\textwidth}
+        \dirtree{%
+        .1 \foldericon\ src/.
+        .2 \foldericon\ presentation/.
+        .2 \foldericon\ persistence/.
+        .2 \foldericon\ entities/.
+        }
+        \caption{Entities as a sibling package under \texttt{src}.}
+        \label{fig:2_layered_package_entities_sibling}
+    \end{minipage}%
+    \hfill
+    \begin{minipage}[t]{0.48\textwidth}
+        \dirtree{%
+        .1 \foldericon\ src/.
+        .2 \foldericon\ presentation/.
+        .2 \foldericon\ persistence/.
+        .3 \foldericon\ entities/.
+        }
+        \caption{Entities nested under the persistence package.}
+        \label{fig:2_layered_package_entities_nested}
+    \end{minipage}
 \end{figure}
+
+Neither approach is strictly better than the other, and it is a matter of both taste, and using the right tool for the job. I find many of my students, once they know about databases, mostly do the database-first approach, resulting in entities being closely related to the persistence layer. The other approach is called Domain-Driven Design (DDD) \autocite{evans2003ddd}, and it is a more complex approach, but it is often used in larger systems, with complex business rules and domain concepts.
 
 \section{Where Business Logic Goes in This Style}
 \label{sec:2_layered_logic_placement}
 
-In this architecture level, when business logic starts to appear, we keep it in presentation actions or controller methods (JavaFX or Web API controllers). That keeps the design straightforward while systems are still small.
+In this architecture style, when business logic starts to appear, we keep it in presentation methods, i.e. JavaFX event handlers or controller methods (JavaFX or Web API controllers). That keeps the design straightforward while systems are still small.
 
-For example, validation and simple coordination can remain in methods like \texttt{onConfirmDetection(...)} or a REST action method. If this logic becomes large, duplicated, or difficult to test, that is a signal to evolve the architecture further.
+For example, validation and simple coordination can remain in methods like \linebreak\texttt{onConfirmDetectionAction()} or a Web API action method. 
 
 \subsection{Where the Logic Lives}
 \label{sec:2_layered_where_logic_lives}
 
-In this setup, the controller is no longer only a traffic cop routing requests. It becomes the practical execution center for each action. This is a deliberate simplification for small systems.
+In this setup, the controller is not just a traffic cop routing requests. It becomes the practical execution center for each action, this is already introduced in Code snippets \ref{lst:2-layered-confirm-detection-shell}--\ref{lst:2-layered-confirm-detection-persist}, and is a deliberate simplification.
 
-In a Web API controller method, we may receive the HTTP request, validate incoming data, perform a calculation or business rule check, and then persist through a repository or ORM call in one place.
+In a Web API controller method, we may receive the HTTP request, validate incoming data, perform a calculation or business rule check, and then persist through a Database Access Object (DAO) call in one place.
 
 In JavaFX, an \texttt{onButtonClick(...)} handler may do the same: validate form input, calculate totals or taxes, and save the resulting entity to the database through the persistence layer.
 
-\begin{figure}[htbp]
-    \centering
-    \input{assets/layered2_logic_placement}
-    \caption{Business logic placement for the 2-layered approach.}
-    \label{fig:2_layered_logic_placement}
-\end{figure}
+We deliberately muddle the presentation layer with business logic. Accepting this style, also means accepting that the presentation layer is responsible for business logic. And, as mentioned, this can be perfectly fine. 
 
-\subsection{Signs You Are Outgrowing the Style}
-\label{sec:2_layered_outgrowing}
+It is, however, important to keep any kind of business logic out of the persistence layer. The persistence layer should only be responsible for persisting and retrieving data, and the methods defined here, will most likely be used from several different places in the layer above. 
 
-This architecture works best for simple systems. We should consider a richer style when we see repeated symptoms:
-\begin{itemize}
-    \item controller methods become very long and hard to reason about,
-    \item the same business rules appear in multiple controllers,
-    \item persistence concerns leak into presentation code,
-    \item tests become slow because most behavior requires full-stack execution.
-\end{itemize}
+We do not want to spread the business logic across the layers. We do not want to sometimes do validation in a button handler, and other times in a persistence layer method. When you need to update a feature, it should be clear where to find the code to update.
 
-\section{Testing Strategy for Two Layers}
-\label{sec:2_layered_testing}
+It becomes even worse if the logic for a single action is spread across both layers. Reading the code for the controller action should make it clear how the use case is executed. If part of the logic for that use case lives in the persistence layer, it is hard to reason about the code.
 
-A practical testing strategy for this style is:
-\begin{itemize}
-    \item test controller actions with mocked or fake repositories,
-    \item test persistence adapters with focused integration tests,
-    \item keep end-to-end tests for key user flows only.
-\end{itemize}
+\subsection{Where the logic might also live}
+Above, I have advocated for putting the logic into the action methods, whether that is a JavaFX button handler or a Web API endpoint. This will often make it simpler to understand how a specific use case is executed. This also means that your entities are just simple data classes, consisting of fields, getters and setters.
 
-This gives us fast feedback while still validating that data persistence works against real infrastructure.
+But sometimes, you may realize you are doing the same checks over and over again. For example, assume several different use cases need to update the date a specific Kaiju was last confirmed, and that new date has to be \textit{after} the previous confirmation date. You would have to verify this, before you set the new date. And that means having this same check across multiple JavaFX button handlers, or multiple Web API action methods.
+Code snippet~\ref{lst:2-layered-update-last-confirmed} shows one such action, notice the logic in lines 14-22.
 
-\section{Practical Trade-offs}
-\label{sec:2_layered_tradeoffs}
+\needspace{25\baselineskip}
+\begin{ridercode}{Java}
+public void onUpdateLastConfirmed()
+{
+    // load the Kaiju from persistence
+    Kaiju kaiju = kaijuDao.findById(
+        kaijuIdField.getText()
+    );
 
-The 2-layered approach gives us speed and clarity early on, but it is intentionally limited.\autocite{fowler2002patterns}
+    // get the new date from the UI
+    LocalDate newDate = LocalDate.parse(
+        lastConfirmedField.getText()
+    );
+
+    // new date must be after current date
+    if (!newDate.isAfter(
+        kaiju.getLastConfirmedDate()
+    ))
+    {
+        lastConfirmedField.setStyle(
+            "-fx-border-color: red;"
+        );
+        return;
+    }
+
+    // overwrite and persist
+    kaiju.setLastConfirmedDate(newDate);
+    kaijuDao.update(kaiju);
+}
+\end{ridercode}
+\captionof{codesnippet}{\texttt{onUpdateLastConfirmed} verifies and updates the confirmation date}
+\label{lst:2-layered-update-last-confirmed}
+
+One alternative is to push this check into the \texttt{setLastConfirmedDate} method on the \texttt{Kaiju} entity. This keeps the logic in one place, instead of spreading it across multiple places, see Code snippet~\ref{lst:2-layered-kaiju-set-last-confirmed-date}.
+
+\needspace{10\baselineskip}
+\vspace{0.75\baselineskip}
+\noindent
+\begin{minipage}{\textwidth}
+\begin{ridercode}{Java}
+public void setLastConfirmedDate(LocalDate newDate)
+{
+    if (!newDate.isAfter(lastConfirmedDate))
+    {
+        throw new IllegalArgumentException(
+            "New date must be after current date"
+        );
+    }
+    this.lastConfirmedDate = newDate;
+}
+\end{ridercode}
+\captionof{codesnippet}{\texttt{Kaiju.setLastConfirmedDate} verifies the new date}
+\label{lst:2-layered-kaiju-set-last-confirmed-date}
+\end{minipage}
+
+This approach has the advantage of keeping the logic in one place, and it is easy to test. But it also means that the entity is no longer a simple data class, but a class with business logic, and it may not be possible to easily move all business logic into the entity, resulting in it being spread across the button handler method and the entity. This is a trade-off, and it is a matter of taste. It is advocated by Evans in his book \textit{Domain-Driven Design} \autocite{evans2003ddd}.
+
+\section{Trade-offs, considerations, risks}
+
+The architecture is relatively simple, and can work well for some systems. But it is intentionally limited, and we should be aware of the trade-offs.
 
 \subsection{Pros: The Simpler Side}
 \label{sec:2_layered_pros}
@@ -341,11 +410,11 @@ The 2-layered approach gives us speed and clarity early on, but it is intentiona
 \label{sec:2_layered_cons}
 
 \begin{itemize}
-    \item \textbf{Fat controllers:} single action methods can grow very large and become hard to read.
-    \item \textbf{Duplication risk:} if the same rule is needed in Web API, UI, and jobs, copy-paste is common.
-    \item \textbf{Harder isolated testing:} logic tied to controller flows is harder to test without framework setup.
-    \item \textbf{Mixed concerns:} transport and business concerns can become tightly interwoven.
+    \item \textbf{Fat controllers:} single action methods can grow very large and become hard to read, if we are mixing in business logic with UI elements, like reading from fields, setting styles, and showing messages.
+    \item \textbf{Duplication risk:} if the same rule is needed in Web API, UI, across multiple use cases, and elsewhere, copy-paste is common, and we risk inconsistencies. Did we remember to include the validation check in all places? When the logic for that validation check changes, did we remember to update all places?
+    \item \textbf{Harder isolated testing:} logic tied to controller flows is harder to test without framework setup. You will have to start the JavaFX engine, setup UI fields and so on, just to test a single method.
 \end{itemize}
+
 
 \subsection{The Leaky Abstraction Problem}
 \label{sec:2_layered_leaky_abstraction}
@@ -354,17 +423,6 @@ The biggest structural risk is framework coupling. If business logic lives direc
 
 As a result, moving the same behavior to a different delivery mechanism (for example from JavaFX to Web UI, or from Web API to CLI) may require extraction and rewrite work instead of simple reuse.
 
-\subsection{When 2-Layer Is Actually Okay}
-\label{sec:2_layered_when_okay}
-
-Two layers can be the right choice when the solution space is genuinely small. This is consistent with Fowler's \textit{Transaction Script} style,\autocite{fowler2002patterns} where simple request-like actions execute straightforward logic directly.
-
-\begin{itemize}
-    \item simple CRUD workflows with low rule complexity,
-    \item short-lived prototypes or throwaway internal tools,
-    \item very small services with narrow and stable behavior.
-\end{itemize}
-
 \subsection{The Slippery Slope}
 \label{sec:2_layered_slippery_slope}
 
@@ -372,11 +430,20 @@ The danger is that systems rarely stay simple forever. A small tool can become m
 
 When that happens, extracting logic into clearer architectural boundaries becomes expensive. This is why we treat 2-layered architecture as a practical starting point and watch carefully for growth signals.
 
-\begin{figure}[htbp]
-    \centering
-    \input{assets/layered2_tradeoffs_balance}
-    \caption{Trade-off balance in 2-layered architecture: short-term speed versus long-term coupling risk.}
-    \label{fig:2_layered_tradeoffs_balance}
-\end{figure}
 
-In short, we use this architecture as a teaching baseline and a valid production option for simple systems. When complexity rises, it becomes a stepping stone toward stronger separation of behavior and infrastructure.
+\section{Signs You Are Outgrowing the Style}
+\label{sec:2_layered_outgrowing}
+
+This architecture works best for simple systems. We should consider a richer style when we see repeated symptoms:
+\begin{itemize}
+    \item controller methods become very long and hard to reason about,
+    \item the same business rules appear in multiple controllers,
+    \item the same use case can be executed from multiple places,
+    \item persistence concerns leak into presentation code,
+    \item the business logic becomes difficult to test.
+\end{itemize}
+
+
+\section{Conclusion}
+
+We use this architecture as a teaching baseline and a valid production option for simple systems. When complexity rises, it becomes a stepping stone toward stronger separation of the different types of behavior. You must then be diligent in your refactoring efforts, by moving your system towards a richer architecture style. A common starting point is to extract the business logic into a separate layer, and the next chapter (\ref{ch:3-layered}) will expand upon the ideas presented in this chapter, by doing introducing that separate layer.
