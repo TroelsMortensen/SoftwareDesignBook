@@ -5,8 +5,8 @@
     module/.style={draw, rounded corners, minimum width=4.3cm, minimum height=1.2cm, align=center},
     dep/.style={-{Stealth[length=3mm, width=2mm]}, thick}
 ]
-    \node[module] (presentation) {Presentation};
-    \node[module, below=of presentation] (persistence) {Persistence};
+    \node[module, fill=yellow!40] (presentation) {Presentation};
+    \node[module, fill=blue!25, below=of presentation] (persistence) {Persistence};
 
     \draw[dep] (presentation.south) -- node[right, font=\small] {load/save entities} (persistence.north);
 \end{tikzpicture}
