@@ -1,41 +1,9 @@
 \chapter{2-Layered Architecture}
 \label{ch:2_layered}
 
-The 2-layered architecture is a practical starting point for student projects and smaller systems. We separate software into a \textit{presentation} layer and a \textit{persistence} layer, so we can keep responsibilities visible from the beginning.
+The 2-layered architecture is a practical starting point for student projects and smaller systems. We separate software into a \textit{presentation} layer and a \textit{persistence} layer, so we can keep responsibilities visible from the beginning. Though, we do muddle the \textit{presentation} layer with some business logic. This is a fine starting point, and later chapters will explore more refined approaches.
 
 In this chapter, we start with this minimal shape and then evolve it by introducing entities as a dedicated module. This gives us a bridge from simple layered systems toward richer architectural styles.
-
-\section{What is a layer?}
-\label{sec:2_layered_what_is_a_layer}
-
-What even is a layer? Have we clarified this yet? It's a term, we will be using a lot in the coming chapters. 
-
-
-\begin{quote}
-A layer is a collection of related modules that are responsible for a specific aspect of the system.
-\end{quote}
-
-What? Okay, so it is a physical grouping of code (often classes) which performs similar functionality. As mentioned above, we could have a \texttt{presentation} layer, and a \texttt{persistence} layer. The common approach is then two organize your code into these two layers, which in Java is done by creating two separate packages. A simple example of this would be:
-
-\needspace{5\baselineskip}
-\begin{figure}[h]
-\centering
-\begin{minipage}{0.8\textwidth}
-\dirtree{%
-.1 \foldericon\ src/.
-.2 \foldericon\ presentation/.
-.2 \foldericon\ persistence/.
-}
-\end{minipage}
-\end{figure}
-
-Inside the presentation package, we would have classes which are responsible for presenting the data to the user. If you have a JavaFX application, you would have probably have a controller class for each view, and perhaps a class responsible for the main window, and swapping views. These classes would go into the presentation package.
-
-Inside the persistence package, we would have classes which are responsible for persisting the data to the database. A simple approach would be to write data to a file for storage, so that the data persists between runs of the application. Better approaches would be to use a database, but still, it is a similar responsibility, so database access classes belong to the persistence package.
-
-And so, you will see in the coming chapters, that different architectural styles defines different layers, and different responsibilities for each layer. And each layer is commonly separated into packages.
-
-Now, if your application is small, packages are just fine. If your application grows larger, you may instead want to organize the layers by \texttt{modules}, in Java, or \texttt{Projects/Assemblies} in C\#.
 
 \section{Why We Start with Two Layers}
 \label{sec:2_layered_why}
@@ -48,10 +16,12 @@ When we begin with architecture, we usually want structure without too much cere
 
 For simple systems, this is often enough. We can move quickly, keep code easy to explain, and still establish separation of concerns from day one.
 
+We wish to keep the business logic in the presentation layer. The persistence layer should only be responsible for persisting and retrieving data, and the methods defined here, will most likely be used from several different places in the layer above.
+
 \section{Initial Shape: Presentation and Persistence}
 \label{sec:2_layered_initial_shape}
 
-The initial form contains two modules with one main dependency direction: presentation depends on persistence to load and store data.
+The initial form contains two layers with one main dependency direction: presentation depends on persistence to load and store data.
 
 \begin{figure}[htbp]
     \centering
@@ -63,62 +33,219 @@ The initial form contains two modules with one main dependency direction: presen
 \subsection{Presentation Layer Responsibilities}
 \label{sec:2_layered_presentation_responsibilities}
 
-The presentation layer coordinates incoming interaction and triggers application actions. In practice, this can be:
+The presentation layer coordinates incoming interaction and triggers application actions. In practice, this can be several different things, for example:
+
 \begin{itemize}
     \item a JavaFX controller responding to button clicks and form events,
     \item or a Web API controller responding to HTTP requests.
 \end{itemize}
 
-In both cases, we parse input, call the relevant action, and prepare output for the user interface or API response.
+In both cases, we parse input, execute the relevant action, and prepare output for the user interface or API response.
+
+Each controller endpoint, or JavaFX event handler will be responsible for whatever business logic is needed. In many cases, the action is to modify some data in the system, and then persist the changes. Often this will result in a standard sequence of steps, such as:
+
+\begin{enumerate}
+    \item validate the input,
+    \item load the necessary entities from the persistence layer,
+    \item execute the action,
+    \item update the entities,
+    \item persist the updated entities.
+\end{enumerate}
+
+This is a common pattern, and for this architecture style, it is the responsibility of the controller to implement this sequence of steps.
 
 \subsection{Persistence Layer Responsibilities}
 \label{sec:2_layered_persistence_responsibilities}
 
-The persistence layer has one core responsibility: \textbf{persist entities}. It saves and retrieves domain data (for example \texttt{Kaiju} and \texttt{Breach}) using a storage technology such as a database.
+The persistence layer has one core responsibility: \textbf{persist entities}. It saves and retrieves domain data (for example \texttt{Kaiju}, \texttt{Breach}, \texttt{Scout Vessel}, etc.) using a storage technology such as a database, or simply putting the data in a file as JSON or binary data.
 
-This layer should focus on persistence concerns such as queries, mapping, and transaction boundaries. It should not contain user-interface behavior.
+This layer should focus on persistence concerns such as saving, retrieving, filtering, sorting the data. It should not contain user-interface behavior. It should not contain business logic.
 
 \subsection{Java Example from the Presentation Layer}
 \label{sec:2_layered_javafx_example}
 
 We start with JavaFX as the primary example because many student systems begin with a desktop GUI.
+Code snippets~\ref{lst:2-layered-confirm-detection-shell}--\ref{lst:2-layered-confirm-detection-persist}
+show a controller that confirms a Kaiju detection.
+Code snippet~\ref{lst:2-layered-confirm-detection-shell} declares the dependencies, constructor, and UI fields.
 
-\needspace{24\baselineskip}
+\needspace{18\baselineskip}
+\vspace{0.75\baselineskip}
+\noindent
+\begin{minipage}{\textwidth}
 \begin{ridercode}{Java}
-public final class ConfirmDetectionController {
-    private final KaijuRepository kaijuRepository;
-    private final BreachRepository breachRepository;
+public final class ConfirmDetectionController
+{
+    private final KaijuDAO kaijuDao;
+    private final BreachDAO breachDao;
 
-    public ConfirmDetectionController(KaijuRepository kaijuRepository,
-                                      BreachRepository breachRepository) {
-        this.kaijuRepository = kaijuRepository;
-        this.breachRepository = breachRepository;
+    @FXML
+    private TextField codenameField;
+    @FXML
+    private TextField classificationField;
+    @FXML
+    private TextField breachIdField;
+
+    public ConfirmDetectionController(
+        KaijuDAO kaijuDao,
+        BreachDAO breachDao
+    )
+    {
+        this.kaijuDao = kaijuDao;
+        this.breachDao = breachDao;
     }
-
-    public void onConfirmDetection(String codename,
-                                   String classification,
-                                   String breachId) {
-        Breach breach = breachRepository.loadById(breachId)
-                .orElseThrow(() -> new IllegalArgumentException("Unknown breach"));
-
-        Kaiju kaiju = Kaiju.confirmed(codename, classification, breach.id());
-        kaijuRepository.save(kaiju);
-    }
+    // methods follow in subsequent snippets
 }
 \end{ridercode}
+\captionof{codesnippet}{\texttt{ConfirmDetectionController} dependencies and UI fields}
+\label{lst:2-layered-confirm-detection-shell}
+\end{minipage}
 
-The same responsibility can also be implemented in a Web API controller. The transport changes, but the intent remains the same: receive input, perform the action, and persist entities through persistence interfaces.
+The event handler in Code snippet~\ref{lst:2-layered-confirm-detection-validate}
+reads the form fields and validates them before touching persistence.
+
+\needspace{28\baselineskip}
+\vspace{0.75\baselineskip}
+\noindent
+\begin{minipage}{\textwidth}
+\begin{ridercode}{Java}
+public void onConfirmDetection()
+{
+    // get the input from the UI fields
+    String codename = codenameField.getText();
+    String classification =
+        classificationField.getText();
+    String breachId = breachIdField.getText();
+
+    // validate the input,
+    // e.g. check if codename is not empty
+    if (codename == null || codename.isEmpty())
+    {
+        codenameField.setStyle(
+            "-fx-border-color: red;"
+        );
+        return;
+    }
+    if (classification == null
+        || classification.isEmpty())
+    {
+        classificationField.setStyle(
+            "-fx-border-color: red;"
+        );
+        return;
+    }
+    if (breachId == null || breachId.isEmpty())
+    {
+        breachIdField.setStyle(
+            "-fx-border-color: red;"
+        );
+        return;
+    }
+
+    // load, act, and persist follow
+\end{ridercode}
+\captionof{codesnippet}{\texttt{onConfirmDetection} reads and validates UI input}
+\label{lst:2-layered-confirm-detection-validate}
+\end{minipage}
+
+After validation, the same method continues in Code snippet~\ref{lst:2-layered-confirm-detection-persist}:
+it loads the breach, creates and confirms a \texttt{Kaiju}, persists it, and reports success to the operator.
+
+\needspace{22\baselineskip}
+\vspace{0.75\baselineskip}
+\noindent
+\begin{minipage}{\textwidth}
+\begin{ridercode}{Java}
+    // continuing onConfirmDetection after validation
+    Breach breach = breachDao.findById(breachId);
+
+    if (breach == null)
+    {
+        breachIdField.setStyle(
+            "-fx-border-color: red;"
+        );
+        return;
+    }
+
+    // create a new Kaiju entity
+    Kaiju kaiju = new Kaiju(
+        codename,
+        classification,
+        breach.id()
+    );
+    kaiju.confirmDetection();
+
+    // save the Kaiju entity
+    kaijuDao.save(kaiju);
+
+    // show a success message to the user
+    showSuccessMessage(
+        "Kaiju detection confirmed successfully"
+    );
+}
+\end{ridercode}
+\captionof{codesnippet}{\texttt{onConfirmDetection} loads, acts, and persists}
+\label{lst:2-layered-confirm-detection-persist}
+\end{minipage}
+
+Together, Code snippets~\ref{lst:2-layered-confirm-detection-shell}--\ref{lst:2-layered-confirm-detection-persist}
+form the full example controller and implement the validate--load--act--persist sequence from Section~\ref{sec:2_layered_presentation_responsibilities}.
+
+The same responsibility can also be implemented in a Web API controller. The way we tell the system to execute the use case changes, but the intent remains the same: receive input, perform the action, and persist entities through persistence interfaces.
 
 \section{Step 2: Introduce Entities as a New Module}
 \label{sec:2_layered_step2_entities}
 
-As systems grow, we usually discover that both presentation and persistence rely on the same domain concepts. At that point, we can introduce \texttt{entities} as a dedicated module and move shared domain types there.
+Some software developers advocate keeping the data in simple data structures, such as maps, and not use dedicated classes for the entities, such as \texttt{Kaiju}, \texttt{Breach}, etc. While, there are occasionally merits to this approach, I think it generally complicates rather than simplifies the code. And so, as systems grow, we usually discover that both presentation and persistence rely on the same domain concepts. At that point, we can introduce \texttt{entities} as a dedicated module and move shared domain types there.
+
+This will result in a package for the entities. Where we put that package is a matter of taste, and which design approach we are using. 
+
+If we model the entities from a domain model, not considering the persistence layer, we will put the entities package in the root of the project, giving it the same importance as the presentation and persistence packages. We might even call it \texttt{domain}.
+
+If we model the entities as data classes mirroring the tables in a database, we will put the entities package in a sub-package of the persistence package, as they are closely related to the persistence layer and the data storage mechanisms.
+
+Neither approach is necessarily better than the other, and it is a matter of taste.
 
 \begin{figure}[htbp]
     \centering
-    \input{assets/layered2_step2_with_entities}
-    \caption{Evolved structure with entities as a separate module.}
-    \label{fig:2_layered_with_entities}
+    \begin{tikzpicture}[
+        box/.style={draw, rounded corners, minimum width=3.0cm,
+            minimum height=0.95cm, align=center, font=\small}
+    ]
+        \node[box, fill=yellow!40] (pres) at (0,2.4) {Presentation};
+        \node[box, fill=blue!25] (pers) at (-2.2,0.6) {Persistence};
+        \node[box, fill=green!30] (dom) at (2.2,0.6) {Entities};
+        \draw[-{Stealth}, thick] (pres) -- (pers);
+        \draw[-{Stealth}, thick] (pres) -- (dom);
+        \draw[-{Stealth}, thick] (pers) -- (dom);
+    \end{tikzpicture}
+    \caption{Introducing entities as a separate module.}
+    \label{fig:2_layered_early_layer_deps}
+\end{figure}
+
+\begin{figure}[htbp]
+    \centering
+    \begin{tikzpicture}[
+        box/.style={draw, rounded corners, minimum width=3.0cm,
+            minimum height=0.95cm, align=center, font=\small},
+        container/.style={draw, rounded corners, fill=blue!25, align=center, font=\small}
+    ]
+        % Presentation box at the top
+        \node[box, fill=yellow!40] (pres) at (0,2.4) {Presentation};
+        
+        % Persistence container box (enclosing Entities)
+        \node[container, minimum width=3.0cm, minimum height=1.250cm] (pers) at (0,0.3) {};
+        \node[font=\small] at (0, 0.70) {Persistence};
+        
+        % Entities box nested inside Persistence
+        \node[box, fill=green!30, minimum width=2.0cm, minimum height=0.5cm] (dom) at (0, 0.05) {Entities};
+        
+        % Arrows
+        \draw[-{Stealth}, thick] (pres) -- (pers);
+    \end{tikzpicture}
+
+    \caption{Introducing entities as a contained in the persistence layer.}
+    \label{fig:2_layered_contained_entities}
 \end{figure}
 
 \subsection{Why Entities Move Out of Persistence}
