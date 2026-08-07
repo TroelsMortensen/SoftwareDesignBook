@@ -168,7 +168,7 @@
 
 
     % --- BOOK METADATA ---
-    \title{Software - Architecture, Design, Test, and...}
+    \title{Abyssal Watch}
     \author{Troels Mortensen}
     \date{\today}
 
@@ -207,7 +207,18 @@
     }%
     \makeatother
 
-    \maketitle
+    \begin{titlepage}
+        \begin{tikzpicture}[remember picture, overlay]
+            \node[anchor=north, inner sep=0pt] at (current page.north) {%
+                \includegraphics[height=\paperheight]{assets/front-page.png}%
+            };
+            \node[anchor=north, text=white, align=center]
+                at ([yshift=-7.5cm]current page.north) {%
+                {\fontsize{48}{56}\selectfont\bfseries Abyssal Watch}\\[1em]
+                {\Large A book about software architecture, design, test}
+            };
+        \end{tikzpicture}
+    \end{titlepage}
 
     \frontmatter
     \tableofcontents
@@ -216,7 +227,7 @@
 
     \mainmatter
     % \input{main/book-content}
-    \import{parts/architectural-styles/2-layered/}{2-layered}
+    % \import{parts/architectural-styles/2-layered/}{2-layered}
     %\import{parts/architectural-styles/hexagonal/}{hexagonal}
     % \import{parts/architectural-styles/functional-core-imperative-shell/}{functional-core-imperative-shell}
     % \import{parts/design-patterns/boundary-factory-pattern/}{boundary-factory-pattern}
