@@ -3,33 +3,65 @@
 
 This chapter teaches \textit{data-centric three-layered architecture}: a classic way to structure business applications where the relational database schema is the anchor and software is built in layers on top of it.\autocite{microsoft2003layered,microsoftThreeTier} We separate the system into \textit{presentation}, \textit{business logic}, and \textit{data access}, so each part has a clear responsibility. In Java packages we often use the names \texttt{presentation}, \texttt{application} (for the business logic layer), and \texttt{persistence} (for the data access layer).
 
-We apply this style in a \textbf{logical layered monolith}: one deployable application where packages or modules express layers. A formal definition of \textit{layer} appears in Section~\ref{sec:wia_defining_a_layer}. Physical deployment patterns are out of scope here.
+In this chapter, I use the \texttt{Abyssal Watch} case study with two running examples: the \textbf{write} use case \texttt{Confirm First Kaiju Detection} (SCN-02) and the \textbf{read} use case \texttt{View Mission Kaiju Briefing}. If you read the 2-layered chapter first (Chapter~\ref{ch:2_layered}), you may have introduced a standalone \texttt{entities} package shared by presentation and persistence. In the classic three-layer style, table-shaped persistence entities live \textit{inside} the data access layer instead; I explain that refinement in Section~\ref{sec:three_layered_entities_refinement}. Though, either approach is valid.
 
-In this chapter, we use the \texttt{Abyssal Watch} case study with two running examples: the \textbf{write} use case \texttt{Confirm First Kaiju Detection} (SCN-02) and the \textbf{read} use case \texttt{View Mission Kaiju Briefing}. If you read the 2-layered chapter first, you may have introduced a standalone \texttt{entities} module shared by presentation and persistence. In the classic three-layer style, table-shaped persistence entities live \textit{inside} the data access layer instead; we explain that refinement in Section~\ref{sec:three_layered_entities_refinement}.
+I call this style "data-centric three-layered architecture", but if you look up the term "three-layered architecture" online, you will often find a description which matches closer to the Hexagonal Architecture style (Chapter~\ref{ch:hexagonal}). I am trying to stay true to the original approach.
 
-In the course that accompanies this book, you create database tables and write SQL yourself. The code snippets therefore use \textbf{persistence entities} (plain Java classes aligned to tables) and \textbf{JDBC DAOs} with hand-written \texttt{PreparedStatement} queries---not an ORM.
 
 \subsection{From Two Layers to Three}
 \label{sec:three_layered_from_two_layer}
 
-Chapter~\ref{ch:2_layered} kept business logic in presentation controllers (JavaFX or Web API) while persistence stored domain entities from a shared \texttt{entities} module. Three layers add an explicit \texttt{application} (business logic) layer: controllers stay thin, and services such as \texttt{ConfirmKaijuDetectionService} (Code snippet~\ref{lst:three-layered-confirm-detection-service}) own rules and transaction sequencing. Persistence entities move under \texttt{persistence} rather than a top-level \texttt{entities} module shared with presentation---see Section~\ref{sec:three_layered_entities_refinement}.
+Chapter~\ref{ch:2_layered} kept business logic in presentation controllers (JavaFX or Web API) while persistence stored entities from a shared \texttt{entities} module. Three layers add an explicit \texttt{application} (business logic) layer: controllers stay "thin", and \textit{services} such as \texttt{ConfirmKaijuDetectionService} (Code snippet~\ref{lst:three-layered-confirm-detection-service}) own business rules and transaction handling. Persistence entities move under \texttt{persistence} rather than a top-level \texttt{entities} module shared with presentation---see Section~\ref{sec:three_layered_entities_refinement}.
 
-\section{Why We Use Data-Centric Three Layers}
+\section{It goes by many names}
+\label{sec:three_layered_many_names}
+
+Let's just start with some agreement on terminology, because you will see many different names for the same things, and even I may make mistakes in this chapter. It was also discussed in the previous chapter, but it's worth repeating here.
+
+We have the three layers, and they are called many different things:
+
+\begin{itemize}
+    \item \textbf{Presentation}, UI, controllers.
+    \item \textbf{Application}, business logic, BLL, services, use cases.
+    \item \textbf{Persistence}, data access, DAL, DAOs, repositories.
+\end{itemize}
+
+And while there may be some minor differences in what a layer does or how it looks, based on the name you use, the core concepts are the same. I will try to stick to \textbf{Presentation}, \textbf{Application}, and \textbf{Persistence} as the names for the three layers.
+
+\section{The Three Layers}
 \label{sec:three_layered_why}
 
-The main benefit of this style is separation of concerns around \textbf{data management and entity flow}: how records are captured at the top, processed in the middle, and written to tables at the bottom.\autocite{microsoftThreeTier} We isolate user interaction in \texttt{presentation}, procedural rules and transaction sequencing in the business logic layer (\texttt{application}), and SQL and entity mapping in the data access layer (\texttt{persistence}).
+This architectural approach organizes the software into three layers. Coming from the 2-layered architecture (Chapter~\ref{ch:2_layered}), we have extracted the business logic out of the presentation layer and into a new layer called \textbf{Application}. It now lives separately from how the system interacts with the user. This split provides benefits discussed later. The three layers are now:
 
-The default dependency direction is:
 \begin{itemize}
-    \item \texttt{presentation -> business logic -> data access -> database}
+    \item \textbf{Presentation}
+    \item \textbf{Application}
+    \item \textbf{Persistence}
 \end{itemize}
 
-In practice:
-\begin{itemize}
-    \item \texttt{presentation} translates user actions into calls the business layer understands and formats results for humans or APIs,
-    \item the business logic layer sequences reads and writes, enforces rules, and opens transaction boundaries,
-    \item the data access layer converts between table rows and code objects; the database remains the source of truth for stored state.
-\end{itemize}
+The main benefit of this style is separation of concerns around \textbf{data management and entity flow}: how records are captured at the top (presentation), processed in the middle (application), and written to tables at the bottom (persistence).\autocite{microsoftThreeTier} Figure~\ref{fig:three_layered_layers} shows that stack.
+
+\begin{figure}[htbp]
+    \centering
+    \begin{tikzpicture}[
+        box/.style={draw, rounded corners, minimum width=3.0cm,
+            minimum height=0.95cm, align=center, font=\small}
+    ]
+        \node[box, fill=yellow!40] (pres) at (0,3.4) {Presentation};
+        \node[box, fill=red!25] (app) at (0,1.7) {Application};
+        \node[box, fill=blue!25] (pers) at (0,0.0) {Persistence};
+        \draw[-{Stealth}, thick] (pres) -- (app);
+        \draw[-{Stealth}, thick] (app) -- (pers);
+    \end{tikzpicture}
+    \caption{The three layers, with dependencies pointing downward.}
+    \label{fig:three_layered_layers}
+\end{figure}
+
+What should be clear from Figure~\ref{fig:three_layered_layers} is the default dependency direction:
+
+\begin{quote}
+    \texttt{presentation -> application -> persistence -> database}
+\end{quote}
 
 A useful mental model:\autocite{microsoft2003layered}
 \begin{itemize}
@@ -38,118 +70,118 @@ A useful mental model:\autocite{microsoft2003layered}
     \item \textbf{Data access} --- the supply pantry: fetches and puts away stock according to storage layout, without interpreting policy.
 \end{itemize}
 
-\subsection{Logical Layers vs Physical Tiers}
-\label{sec:three_layered_logical_vs_physical}
+\subsection{Package Structure}
+\label{sec:three_layered_package_structure}
 
-Do not confuse the \textbf{logical layers} in this chapter with a \textbf{physical three-tier deployment}. Logical layers are package or module responsibilities inside one deployable application: presentation, business logic, and data access code living in the same process, with dependency rules between them. A physical three-tier setup places presentation, application, and database on separate machines or processes (for example a web server, an app server, and a database server). The names overlap, but the concerns differ: here we teach structure inside the monolith; how you deploy processes is a separate topic. Figure~\ref{fig:three_layered_logical_stack} summarizes the logical stack we build in this chapter.
+Given the abstract three layers, we can apply the concept of layers to the package structure, as seen in Figure~\ref{fig:three_layered_packages}.
 
-\needspace{12\baselineskip}
-\tododiagram{three-layer stack inside a monolith boundary: presentation, application, persistence, database}
 \begin{figure}[htbp]
-\centering
-\diagramplaceholder{presentation $\rightarrow$ application $\rightarrow$ persistence $\rightarrow$ database}
-\caption{Logical three-layer stack inside one deployable application (diagram to be added).}
-\label{fig:three_layered_logical_stack}
+    \centering
+    \begin{minipage}{0.45\textwidth}
+    \dirtree{%
+        .1 \foldericon\ src/.
+        .2 \foldericon\ presentation/.
+        .2 \foldericon\ application/.
+        .2 \foldericon\ persistence/.
+    }
+    \end{minipage}
+    \caption{The three layers as sibling packages under \texttt{src}.}
+    \label{fig:three_layered_packages}
 \end{figure}
 
-\subsection{When Data-Centric Three Layers Fit}
-\label{sec:three_layered_when_to_use}
+\subsection{Layer Responsibilities}
 
-This style is a strong default when:
+Each layer has a specific responsibility, which helps us decide where to put the code, and where behaviour should live.
+
+This was discussed in the previous chapter, sections \ref{sec:2_layered_presentation_responsibilities} and \ref{sec:2_layered_persistence_responsibilities}, but given we have changed a few things, it's worth a short recap here.
+
+\subsubsection{Presentation Layer Responsibilities}
+
+This is the layer that we have now split in two, thereby reducing its responsibilities. It is now only responsible for:
+
 \begin{itemize}
-    \item the system is CRUD-heavy and transactional, with a stable relational schema at the center,
-    \item the team ships features bottom-up from tables and DAOs,
-    \item onboarding benefits from predictable layer placement rules.
+    \item accepting user input and formatting it for the application layer,
+    \item formatting output for the user interface,
+    \item handling user interface events,
+    \item calling the application layer to perform actions,
+    \item displaying application layer results to the user.
 \end{itemize}
 
-Signs you may be outgrowing the baseline (without abandoning layering):
+Notice there is no mention of \textit{business rules} here. That is the responsibility of the application layer.
+
+You may sometimes see some very basic \textit{input validation} in the presentation layer, such as ensuring no empty values are attempted. I generally don't recommend this, as it splits the validation logic across two layers. 
+
+Can your business logic layer trust a value is not null, or should also check, causing duplication of effort? Are you consistent in applying the input validation, or do some use cases in the application layer have to handle more validation than others, because they were implemented by different people? Just keep it simple, and let the application layer handle all validation of any kind.
+
+\subsubsection{Application Layer Responsibilities}
+
+This layer now owns all validation logic and the \textit{business rules} (see section \ref{sec:wia_business_logic}) of the system. 
+
+It is responsible for:
+
 \begin{itemize}
-    \item business service classes become oversized and hard to test in isolation,
-    \item provider-shaped DAO interfaces fight the vocabulary your use cases need,
-    \item relaxed read shortcuts spread until policy is unclear,
-    \item public API contracts suffer on every schema rename.
+    \item all validation logic,
+    \item all business rules,
+    \item transaction handling,
+    \item calling the persistence layer to perform actions.
 \end{itemize}
 
-\subsection{Transitive Dependency and Layer Monopolies}
+\subsubsection{Strict dependencies}
+
+This layer remains the same as in the 2-layered architecture (Chapter~\ref{ch:2_layered}). Though, compared to that chapter, we could structure the layer slightly different, using the Data Access Object (DAO) pattern\todoinref{DAO pattern}, and potentially the Unit of Work (UOW) pattern\todoinref{UOW pattern}, if necessary. When your system starts to deal with more than just two entity types, I would recommend using the DAO pattern, to keep the class size manageable.
+
+\subsection{Transitive Dependency}
 \label{sec:three_layered_guardrails}
 
-\textbf{Transitive dependency rule:} presentation must not skip the business logic layer to call the data access layer directly, except in deliberate relaxed read paths (Section~\ref{sec:three_layered_relaxed_reads}). Skipping layers hides dependencies and makes schema changes hard to contain.\autocite{microsoft2003layered}
+If following the strict structure described above, each layer talks to only the layer below it. Therefore, presentation must not skip the business logic layer to call the data access layer directly. Skipping layers tangles dependencies and makes schema changes hard to contain, as a change to the database schema would require changes to the presentation and business logic layers.\autocite{microsoft2003layered}
 
-\textbf{Monopoly rules:}
-\begin{itemize}
-    \item the business logic layer owns business decisions and transaction sequencing,
-    \item the data access layer owns SQL, entity mapping, and persistence mechanics---not business rules,
-    \item presentation owns interaction and formatting---not persistence or policy.
-\end{itemize}
+However, when done carefully, you can allow the presentation layer to call the data access layer (semi) directly, in order to extract data for the user interface. This is called a \textit{relaxed read path}, and is discussed in Section XXX \todoinref{later section on how to read data from the database}.
 
-Fight leakage \textit{downward} (rules buried in stored procedures) and \textit{upward} (smart UI widgets or controllers that orchestrate storage).
+\section{Introducing Entities}
+\label{sec:three_layered_entities}
 
-\subsection{Relaxed Read Paths}
-\label{sec:three_layered_relaxed_reads}
+Entities are not a fourth layer. They are a way to represent the data in the system, and that data comes from the database. Therefore, it makes sense that your entities are shaped like the tables in the database.
 
-\textbf{Default:} read flows go through the business layer when policy, reuse across channels, or invariant checks matter.
+If you have a table called \texttt{kaiju}, you should have an entity called \texttt{Kaiju}, or \texttt{KaijuEntity}, or \texttt{KaijuModel}, or whatever you want to call it. Some class or record, which clearly maps to the table in the database.
 
-\textbf{Exception:} read-only, presentational lookups with \textit{no} business decision---for example static labels, reference data for dropdowns, or data whose rules were already enforced on a prior write. Allowed shapes include a thin read facade in \texttt{application} or, in the strictest relaxation, \texttt{presentation} calling a specialized read-only DAO or query object. There are still no writes and no transaction orchestration in presentation.
+If you have a "join table", i.e. the way a relational database models a many-to-many relationship, you should have an entity for that as well.
 
-Risks include schema coupling, duplicated read logic, and policy drift when screens grow rules later. Mitigate with read projections owned by data access (or \texttt{dtos}) and revisit the path when business logic appears.
+Your entities are plain Java classes whose fields align with columns in the database and the data access layer maps to and from the database using SQL you write.
 
-\texttt{Confirm First Kaiju Detection} is \textbf{not} a relaxed read. For \texttt{View Mission Kaiju Briefing}, the thinnest data-access-level assembly variant may use a relaxed path; see Section~\ref{sec:three_layered_view_assembly}. Figure~\ref{fig:three_layered_relaxed_reads} contrasts the default write path with the relaxed read exception.
-
-\needspace{12\baselineskip}
-\tododiagram{strict write path vs relaxed read exception (presentation to application to persistence vs presentation to read DAO)}
-\begin{figure}[htbp]
-\centering
-\diagramplaceholder{strict write path vs.\ relaxed read exception}
-\caption{Default write path through the business layer vs.\ relaxed read paths (diagram to be added).}
-\label{fig:three_layered_relaxed_reads}
-\end{figure}
-
-\subsection{A Fowler Variation (Not This Chapter's Anchor)}
-\label{sec:three_layered_fowler_variation}
-
-Martin Fowler describes a layered enterprise model with presentation, \textit{domain}, and data source.\autocite{fowler2002patterns} The domain layer can hold rich behavior that is not tied one-to-one to tables. That variation is common and valuable, but it is not the data-centric workflow we teach here. This chapter stays \textbf{schema-first and bottom-up}; a later chapter on hexagonal architecture explores \textbf{behavior-first} design with explicit ports and adapters.
-
-\subsection{The Entities Refinement}
-\label{sec:three_layered_entities_refinement}
-
-We first describe the stack as:
-\begin{itemize}
-    \item \texttt{presentation -> business logic -> data access -> database}
-\end{itemize}
-
-For clarity we often refine the bottom of the stack to:
-\begin{itemize}
-    \item \texttt{presentation -> business logic -> data access -> entities -> database}
-\end{itemize}
-
-\textbf{Entities are not a fourth deployable tier} and presentation must not call them directly. They are \textbf{table-shaped persistence entities}---plain Java classes whose fields align with columns---that the data access layer maps to and from the database using SQL you write. The business layer manipulates those types \textit{through} data access APIs such as \texttt{KaijuDao} (Code snippet~\ref{lst:three-layered-dao-contracts}), not by reaching past the data access layer into storage.
-
-In packages, entities belong \textit{inside} data access, for example \texttt{persistence.entities}, not as a top-level sibling module at the solution root (contrast Chapter~\ref{ch:2_layered}, where a separate \texttt{entities} module was a stepping stone for small systems).
+In the package structure, entities belong \textit{inside} the persistence layer, for example \texttt{persistence.entities}, not as a top-level sibling module at the solution root. We put them here, because they are directly tied to the database schema.
 
 \needspace{10\baselineskip}
 \begin{figure}[h]
 \centering
-\begin{minipage}{0.8\textwidth}
+\begin{minipage}{0.45\textwidth}
 \dirtree{%
 .1 \foldericon\ com.abyssalwatch/.
+.2 \foldericon\ application/.
 .2 \foldericon\ persistence/.
 .3 \foldericon\ entities/.
 .3 \foldericon\ dao/.
 .3 \foldericon\ jdbc/.
+.2 \foldericon\ presentation/.
 }
 \end{minipage}
 \caption{Entity types nested under the data access layer, closest to the database.}
 \label{fig:three_layered_dal_entities}
 \end{figure}
 
-\subsection{Classic Build Order}
+\section{Classic Build Order}
 \label{sec:three_layered_build_order}
+
+\section{Implementation Example}
+\label{sec:three_layered_implementation_example}
+
+I think we have the three layers in place, and it is time to look at some code. Let's do a simple JavaFX example
 
 When a team adds a feature in this style, work usually flows \textbf{bottom-up}:\autocite{microsoft2003layered}
 \begin{enumerate}
-    \item design tables and build the data access layer (mapping, DAOs),
-    \item write business services that use those data shapes,
-    \item expose services through UI or API controllers.
+    \item update database schema (new table, new columns, etc.) 
+    \item update the data access layer (mapping, DAOs),
+    \item update application layer classes that use those data shapes,
+    \item update the presentation layer to use the new data shapes.
 \end{enumerate}
 
 \section{Step 1: Database and Data Access Layer}

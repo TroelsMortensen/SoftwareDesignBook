@@ -1,3 +1,9 @@
 
 Generalized DAOs vs Use case driven DAOs. Sometimes many use cases can just use the same DAO interface.
 And sometimes the data needed to be fetched are too specific, may it is a complex query joining data. Here we could create a specialized interface.
+
+Man kan have et repository like interface per use case, hvis ret specifikke ting skal findes eller gøres. 
+
+Intent-Revealing Method Names: Instead of generic names like GetById(id) or Find(predicate), methods are named directly after the operation requested by the business logic (e.g., GetActiveSubscriptionsForBillingRun() or GetUserDetailsForProfilePage()).
+
+Dette strider dog mod ddd. 

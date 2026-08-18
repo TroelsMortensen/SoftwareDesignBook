@@ -1,0 +1,15 @@
+Vsa. 
+Start ekstremt. Database og feature folders. Hver feature har egne models osv. Evolution baseret på problemer. 
+- svær
+Duplikering af models. 
+Duplikering af db access. 
+Testability er problematisk uden interfaces, osv. 
+
+Milan's artikel om, hvor man placerer shared responsibilities.
+
+
+Vert slice. 
+Crime scene p 147.
+
+Snak om at Vert slice giver mening, når vi har een type entry point ind i systemet. Hvis der skal to, så skal vi måske extrsct use case handlers til separat layer. 
+

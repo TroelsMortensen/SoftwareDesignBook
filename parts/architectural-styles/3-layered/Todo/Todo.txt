@@ -1,0 +1,16 @@
+Snak om hvordan man udvider persistence til infrastructure. 
+Fx med en BackgroundProcessRunner, eller Notifier. 
+
+
+Dividing layers into sub layers. Many classes in a layer will have a similar Responsibility. Other classes in the same layer may have other responsibilities.
+
+These are sub layers. 
+Classes within a sublayer cannot cannot use each other, this opens up for messy cyckic dependencies. Service A needs something from Service B. And later vice versa. Instead they must use a class in a low er sub layer. 
+
+Eller sub-components?
+
+Snak om crud vs use case oriented systems og hvordan det påvirker BLL.
+
+Snak om Data Assembly: BLL eller DLL. Måske ref CQRS.
+
+DTOs mellem BLL og presentation

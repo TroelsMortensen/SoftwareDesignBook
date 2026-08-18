@@ -1,0 +1,1 @@
+Code highlighting. Kan jeg target med reg ex? For så burde jeg da kunne ramme variables og method calls og sådan. 
