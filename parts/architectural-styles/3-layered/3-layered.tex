@@ -171,6 +171,90 @@ In the package structure, entities belong \textit{inside} the persistence layer,
 \section{Classic Build Order}
 \label{sec:three_layered_build_order}
 
+Different types of architecture may encourage different build orders, i.e. which layer do you start with, when implementing a new feature.
+
+Generally, we have:
+
+\begin{itemize}
+    \item Bottom-up: start with the database, then the entity, then the data access layer, then the application layer, then the presentation layer.
+    \item Top-down: start with the presentation layer, then the application layer, then the data access layer, then the database.
+    \item Inside-out: these are relevant in later chapters, when focus is switched to a rich domain model. See for example Chapter \ref{ch:hexagonal}.
+\end{itemize}
+
+\begin{figure}[htbp]
+    \centering
+    \begin{tikzpicture}[
+        box/.style={draw, rounded corners, minimum width=2.0cm,
+        minimum height=0.95cm, align=center, font=\small},
+        db/.style={
+            cylinder,
+            shape border rotate=90,
+            aspect=0.25,
+            draw,
+            minimum width=2.0cm,
+            minimum height=0.0cm,
+            align=center,
+            font=\small,
+            text height=1.5ex,
+            text depth=0.25ex
+        }
+    ]
+        % Top-down
+        \node[font=\small\bfseries] at (0.0,4.6) {Top-down};
+        \node[box, fill=yellow!40] (pres1) at (0,3.4) {Presentation};
+        \node[box, fill=red!25] (app1) at (0,1.7) {Application};
+        \node[box, fill=blue!25] (pers1) at (0,0.0) {Persistence};
+        \node[db, below=of pers1, fill=lightgray!50] (database1) {\textbf{Database}};
+        
+        \draw[-{Stealth}, thick] (pres1) -- (app1);
+        \draw[-{Stealth}, thick] (app1) -- (pers1);
+        \draw[-{Stealth}, thick] (pers1) -- (database1);
+        
+        \draw[ultra thick, dashed, arrows=-Latex, orange] (1.4,3.46) -- (1.4,-2.1);
+
+
+        % Bottom-up
+        \node[font=\small\bfseries] at (4.0,4.6) {Bottom-up};
+        \node[box, fill=yellow!40] (pres2) at (4.0,3.4) {Presentation};
+        \node[box, fill=red!25] (app2) at (4.0,1.7) {Application};
+        \node[box, fill=blue!25] (pers2) at (4.0,0.0) {Persistence};
+        \node[db, below=of pers2, fill=lightgray!50] (database2) {\textbf{Database}};
+        
+        \draw[-{Stealth}, thick] (pres2) -- (app2);
+        \draw[-{Stealth}, thick] (app2) -- (pers2);
+        \draw[-{Stealth}, thick] (pers2) -- (database2);
+
+        \draw[ultra thick, dashed, arrows=-Latex, orange] (5.4,-2) -- (5.4,3.56);
+
+        % Inside-out
+        \node[font=\small\bfseries] at (9.0,4.6) {Inside-out};
+        \node[box, fill=yellow!40] (pres3) at (8.0,3.4) {Presentation};
+        \node[box, fill=red!25] (app3) at (8.0,1.7) {Application};
+        \node[box, fill=green!25] (domain3) at (11.0,1.7) {Domain};
+        \node[box, fill=blue!25] (pers3) at (8.0,0.0) {Persistence};
+        \node[db, below=of pers3, fill=lightgray!50] (database3) {\textbf{Database}};
+        
+        \draw[-{Stealth}, thick] (pres3) -- (app3);
+        \draw[-{Stealth}, thick] (pers3) -- (app3);
+        \draw[-{Stealth}, thick] (pers3) -- (database3);
+        \draw[-{Stealth}, thick] (app3) -- (domain3);
+
+        \draw[ultra thick, dashed, arrows=-Latex, orange] (11.48,2.4) to[out=180, in=270] (9.4,3.88);
+        \draw[-{Stealth}, ultra thick, dashed, arrows=-Latex, orange] (11.4,0.92) to[out=177, in=90] (9.4,-1.48);
+    
+    \end{tikzpicture}
+    \caption{Three common build orders for layered features.}
+    \label{fig:three_layered_build_order}
+\end{figure}
+
+For the three-layered, database-centric approach, the bottom-up approach is common. This ensures that you never write code, which depends on something, you do not yet have. 
+
+I often used the top-down approach, in my own professional carrier, it helped me think about how the user would interact with the system, if I started with the UI. However, my UI would have to call methods on the layer below, which I had not yet defined, so I would have to go back and forth, create empty placeholders. This approach allowed me to think about the feature \textit{as I developed it}, but that is not always ideal.
+
+If you think the feature thoroughly through first, then the bottom-up approach is fairly straight forward.
+
+Neither approach is necessarily better, the situations may vary, personal preferences may differ. And in upcoming chapters, you will see that third approach, the inside-out, which switches focus to the domain logic first.
+
 \section{Implementation Example}
 \label{sec:three_layered_implementation_example}
 
