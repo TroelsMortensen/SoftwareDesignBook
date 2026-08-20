@@ -256,9 +256,9 @@ Neither approach is necessarily better, the situations may vary, personal prefer
 \section{Implementation Example}
 \label{sec:three_layered_implementation_example}
 
-I think we have the three layers in place, and trust their respective responsibilities are clear. I also hope the package organization is obvious, for now. It is time to look at some code. Let's walk through a simple REST-like Web API for \texttt{Add New Scout Vessel} (SCN-07), building bottom-up from the schema.
+I think we have the three layers in place, and I hope their responsibilities are clear by now. Same for the package layout, at least at a high level. Time for some code.
 
-Figure~\ref{fig:three_layered_scout_packages} shows the packages we will touch. Nothing exotic appears here: the same three layer roots you already know, with entities and DAOs nested under persistence, and a service under application.
+We will walk through a small REST-like Web API for \texttt{Add New Scout Vessel} (SCN-07), and we will do it bottom-up: schema first, then entities, DAOs, service, and finally the controller. Figure~\ref{fig:three_layered_scout_packages} shows the packages we touch. Nothing exotic: the same three layer roots as before, with entities and DAOs under persistence, and a service under application.
 
 \needspace{12\baselineskip}
 \begin{figure}[h]
@@ -282,22 +282,25 @@ Figure~\ref{fig:three_layered_scout_packages} shows the packages we will touch. 
 \subsection{Database Schema}
 \label{sec:three_layered_scout_schema}
 
-Because we are building bottom-up, the first design artifact is still the tables. For SCN-07 we need two of them and one foreign key: every Scout Vessel belongs to a Command Carrier, and that carrier publishes a \texttt{deployment\_capacity} we will later enforce as policy (\texttt{INV-03}).
+Because we build bottom-up, we start with the tables. For SCN-07 I only need two of them, plus one foreign key: every Scout Vessel belongs to a Command Carrier. The carrier also has a \texttt{deployment\_capacity}. That number will become policy in the service later (\texttt{INV-03}).
 
 A simplified relational sketch:
-\begin{itemize}
-    \item \texttt{command\_carrier(\underline{id}, deployment\_capacity, ...)}
-    \item \texttt{scout\_vessel(\underline{id}, type, model, max\_depth\_rating, carrier\_id, ...)} with \texttt{carrier\_id} referencing \texttt{command\_carrier(id)}
-\end{itemize}
 
-A production Scout Vessel row would also carry current depth, battery level, sensor suite, and more. We keep only a handful of columns so the layering story stays visible; adding columns later does not change which layer owns which responsibility.
+\begin{quote}
+    \texttt{command\_carrier(\underline{id}, deployment\_capacity, ...)}
+
+    \texttt{scout\_vessel(\underline{id}, type, model, max\_depth\_rating, carrier\_id, ...)} \\ 
+    \hspace*{1cm} with \texttt{carrier\_id} referencing \texttt{command\_carrier(id)}
+\end{quote}
+
+A real Scout Vessel row would also have current depth, battery level, sensors, and more. I keep only a few columns here. The layering story is the point, not a complete fleet schema. You can add columns later without changing which layer owns which job.
 
 \subsection{Entities}
 \label{sec:three_layered_scout_entity}
 
-Next we map those tables to classes in \texttt{persistence.entities}. In a data-centric style this mapping is meant to be almost boring: field names follow columns, and the entity is a faithful shape of the row.\autocite{microsoft2003layered} That closeness is what makes CRUD predictable when the schema is the anchor.
+Next we map the tables to classes in \texttt{persistence.entities}. In a data-centric style this mapping is meant to be almost boring: field names follow columns, and the class looks like the row.\autocite{microsoft2003layered} That closeness is what makes ordinary CRUD operations feel predictable when the schema is the anchor.
 
-The types are intentionally \textbf{anemic}---fields, getters, and setters, and rarely much more. Behaviour and rules live in services, not on the entity. That is common for this architecture, not a law of nature. If you later adopt ideas from Domain-Driven Design, you can enrich entities with domain logic; just notice that you are then stepping away from the classic table-shaped habit this chapter teaches.
+These types are intentionally \textbf{anemic}: fields, getters, setters, and rarely much more. Behaviour and rules live in services, not on the entity. That is common for this architecture, though it is not a law of nature. If you later bring in Domain-Driven Design ideas and put logic on the entity, fine---just notice you are stepping away from the classic table-shaped habit this chapter teaches.
 
 \needspace{14\baselineskip}
 \vspace{0.75\baselineskip}
@@ -315,20 +318,23 @@ public class ScoutVessel
     // constructors, getters, setters omitted
 }
 \end{ridercode}
-\captionof{codesnippet}{\texttt{ScoutVesselEntity} table-shaped persistence entity}
+\captionof{codesnippet}{\texttt{ScoutVessel} table-shaped persistence entity}
 \label{lst:three-layered-scout-vessel-entity}
 \end{minipage}
 
-\texttt{CommandCarrier} follows the same pattern. For this use case we only need \texttt{id} and \texttt{deploymentCapacity}, so we leave that class out of the listing.
+\texttt{CommandCarrier} follows the same pattern. For this use case I only need \texttt{id} and \texttt{deploymentCapacity}, so I leave that class out of the listing.
 
 \subsection{DAO Interfaces}
 \label{sec:three_layered_scout_dao}
 
-With entities in place, the data access layer exposes DAO interfaces (Chapter~\ref{ch:data_access_object})---typically one interface per entity. The application layer depends on those contracts. JDBC, SQL, and connection handling stay in \texttt{persistence.jdbc}; we omit those implementations here so we can stay focused on the seams between layers.
+With entities in place, the data access layer exposes DAO interfaces (Chapter~\ref{ch:data_access_object}). You usually get one interface per database table. The application layer depends on those contracts. JDBC, SQL, and connection handling stay in \texttt{persistence.jdbc}. I omit those implementations here on purpose---we care about the seams between layers, not the SQL text.
 
-In this style the DAO methods are often \textit{provider-shaped}: they look like what the database already offers (\texttt{findById}, \texttt{save}, a count by foreign key) because we designed them from the tables, not from a use-case vocabulary invented first. Code snippet~\ref{lst:three-layered-scout-dao} shows only what SCN-07 needs.
+In this style the DAO methods are often \textit{provider-shaped}: they look like what the database already offers (\texttt{findById}, \texttt{save}, a count by foreign key). We designed them from the tables, not from a use-case vocabulary invented first. Code snippet~\ref{lst:three-layered-scout-dao} shows only what SCN-07 needs. I keep the interfaces small, and omit unused methods for brevity.
 
 \needspace{16\baselineskip}
+\vspace{0.75\baselineskip}
+\noindent
+\begin{minipage}{\textwidth}
 \begin{ridercode}{Java}
 public interface CommandCarrierDao
 {
@@ -350,24 +356,31 @@ public interface ScoutVesselDao
 \end{ridercode}
 \captionof{codesnippet}{\texttt{CommandCarrierDao} and \texttt{ScoutVesselDao} contracts}
 \label{lst:three-layered-scout-dao}
+\end{minipage}
 
+Looking for a \texttt{CommandCarrier} may not always result in actually finding any. That case can be handled in different ways: returning null, throwing an exception, or returning an empty optional. I prefer the latter, as I find it more explicit and easier to reason about. The Option pattern is introduced in Chapter~\ref{ch:option_pattern}.
+ 
 \subsection{Database Constraints and Business Rules}
 \label{sec:three_layered_db_constraints}
 
-Before we write the service, it helps to draw a line between what the database should guarantee and what the business layer should decide.
+Before the service, one important split: what should the database guarantee, and what should the business layer decide?
 
-The database is good at \textbf{structural integrity}: foreign keys (a \texttt{carrier\_id} must point at a real carrier), \texttt{NOT NULL}, unique indexes. Those constraints are a safety net. They still hold under races, alternate callers, and the odd script someone runs against the database outside your application.
+The database is good at \textbf{structural integrity}. Foreign keys (a \texttt{carrier\_id} must point at a real carrier), \texttt{NOT NULL}, unique indexes. That is the safety net. It still holds under races, alternate callers, and the odd script someone runs against the database outside your application.
 
-The business layer is where \textbf{policy} belongs: capacity checks, clear validation messages, and the sequence of steps in the use case. That is also where intent is easiest to read later. Prefer not to hide policy in triggers or stored procedures (Section~\ref{sec:three_layered_guardrails})---those tend to surprise the next developer who only reads the Java.
+The business layer is where \textbf{policy} belongs: capacity checks, clear validation messages, and the sequence of steps in the use case. Intent is easier to read there. Prefer not to hide policy in triggers or stored procedures (Section~\ref{sec:three_layered_guardrails} and Section~\ref{sec:three_layered_database_responsibilities}). Those tend to surprise the next developer who only reads the Java.
 
-For SCN-07 that split looks concrete. The service will refuse an assignment when the carrier is already at capacity, and it should say so in an application-level error. The foreign key still rejects a missing carrier if something slips past. Friendly messages come from the service; absolute ``this must never happen'' rules stay in the schema.
+For SCN-07 the split is concrete. The service should refuse an assignment when the carrier is already at capacity, and say so with an application-level error. The foreign key still rejects a missing carrier if something slips past. Friendly messages come from the service. 
+
+So, while relational databases can do a lot more than just store data, it is generally not a good idea to let them do all the work. It is better to keep the business logic in the business layer, and let the database do the simpler job of just storing the data.
 
 \subsection{Application Layer}
 \label{sec:three_layered_scout_service}
 
-Now the application layer can do its job: load and save through the DAOs, and enforce the procedural rules for the use case. Notice the direction of dependency. The service already knows the entity shapes because the data access layer exposed them (Code snippet~\ref{lst:three-layered-scout-vessel-entity}). We did not invent a separate domain model first and then force the tables to catch up.
+Now the application layer can do its job: load and save through the DAOs, and enforce the rules for the use case. Notice the dependency direction. The service already knows the entity shapes because the data access layer exposed them (Code snippet~\ref{lst:three-layered-scout-vessel-entity}). We did not invent a separate domain model first and then force the tables to catch up. That is the data-centric habit in action.
 
-\texttt{ScoutVesselService} is a classic Fowler \textbf{Transaction Script}: one use-case method that scripts a path over the DAOs.\autocite{fowler2002patterns} \todoinref{add reference to Transaction Script pattern chapter when written} Code snippets~\ref{lst:three-layered-scout-vessel-service-shell}--\ref{lst:three-layered-scout-vessel-service-validate} show the class in pieces.
+\texttt{ScoutVesselService} is a classic Fowler \textbf{Transaction Script}: one use-case method that scripts a path over the DAOs. Chapter~\ref{ch:transaction_script_pattern} introduces the Transaction Script pattern in more detail. I show the class in three snippets.
+
+First, Code snippet~\ref{lst:three-layered-scout-vessel-service-shell} shows the class shell.
 
 \needspace{14\baselineskip}
 \vspace{0.75\baselineskip}
@@ -395,21 +408,21 @@ public final class ScoutVesselService
 \label{lst:three-layered-scout-vessel-service-shell}
 \end{minipage}
 
-The \texttt{add} method is the heart of SCN-07. After basic checks, it loads the carrier, counts how many Scout Vessels are already assigned, and only then builds and saves a new row. That capacity comparison is \texttt{INV-03} made explicit in code.
+The \texttt{add} in Code snippet~\ref{lst:three-layered-scout-vessel-service-shell} is the interesting part for SCN-07. After some basic checks, it loads the carrier, counts how many Scout Vessels are already assigned, and only then builds and saves a new row. That capacity comparison is \texttt{INV-03} written as ordinary Java.
 
 \needspace{22\baselineskip}
 \vspace{0.75\baselineskip}
 \noindent
 \begin{minipage}{\textwidth}
 \begin{ridercode}{Java}
-public String add(
+public int add(
     VesselType type,
     String model,
     double maxDepthRating,
     String carrierId
 )
 {
-    validateAdd(
+    validateInput(
         type,
         model,
         maxDepthRating,
@@ -433,12 +446,13 @@ public String add(
         );
     }
 
-    ScoutVesselEntity vessel =
-        new ScoutVesselEntity();
-    vessel.setId(VesselId.generate().value());
-    vessel.setType(type);
-    vessel.setModel(model);
-    vessel.setMaxDepthRating(maxDepthRating);
+    ScoutVessel vessel =
+        new ScoutVessel(
+            type,
+            model,
+            maxDepthRating,
+            carrierId
+        );
     vessel.setCarrierId(carrierId);
 
     vesselDao.save(vessel);
@@ -449,14 +463,16 @@ public String add(
 \label{lst:three-layered-scout-vessel-service-add}
 \end{minipage}
 
-The input checks themselves are deliberately ordinary---nulls, blank strings, a non-positive depth rating. We park them in a helper so the orchestration above stays readable. They are not the interesting rule; the capacity check is.
+The input checks themselves are deliberately ordinary---nulls, blank strings, a non-positive depth rating. I park them in a helper so the orchestration above stays readable. They are not the interesting rule. The capacity check is. Not the last line of the method, where the int is returned. But where is that set? We have several options, in the above example, I assume the database calculates the next available integer ID, and the DAO sets that on the \texttt{ScoutVessel}. Alternatively, there are ways to generate unique IDs, such as using a UUID, and we could let the service set the ID.
+
+The last piece is the input validation, found in Code snippet~\ref{lst:three-layered-scout-vessel-service-validate}.
 
 \needspace{18\baselineskip}
 \vspace{0.75\baselineskip}
 \noindent
 \begin{minipage}{\textwidth}
 \begin{ridercode}{Java}
-private void validateAdd(
+private void validateInput(
     VesselType type,
     String model,
     double maxDepthRating,
@@ -493,16 +509,23 @@ private void validateAdd(
 \label{lst:three-layered-scout-vessel-service-validate}
 \end{minipage}
 
-Read those three snippets as one class. Reject nonsense early, refuse an overcrowded carrier with a clear exception, then persist. That is the whole write path for SCN-07 in the application layer.
+Read Code snippets~\ref{lst:three-layered-scout-vessel-service-shell}--\ref{lst:three-layered-scout-vessel-service-validate} as one class. Reject nonsense early, refuse an overcrowded carrier with a clear exception, then persist. That is the whole write path for SCN-07 in the application layer.
 
 \subsection{Presentation Layer}
 \label{sec:three_layered_scout_controller}
 
-What remains is to expose the service to the outside world. Presentation should stay thin: accept a request, call the service, shape a response. Capacity policy does not belong here, and neither do direct DAO calls on a write like this.
+What remains is exposing the service to the outside world. Presentation should stay thin: accept a request, call the service, shape a response. Capacity policy does not belong here. Direct DAO calls on a write like this do not belong here either.
 
-The listing uses Spring MVC annotations (\texttt{@RestController}, \texttt{@PostMapping}) because that is a familiar way to expose HTTP in Java courses. The architectural point is not Spring. It is the adapter: map transport types in, delegate, map a result out. The same \texttt{ScoutVesselService} could sit behind a CLI, a scheduled job, or a message consumer with no change to the business rule.
+I use Spring MVC annotations (\texttt{@RestController}, \texttt{@PostMapping}) because that is familiar in many Java courses. The architectural point is not Spring. It is the thin adapter: map transport types in, delegate, map a result out. The same \texttt{ScoutVesselService} could sit behind a CLI, a scheduled job, or a message consumer. The business rule would not change.
+
+Here, we have a choice to make. Initially, many students will just use the \texttt{ScoutVessel} entity as the request type, i.e. what the controller endpoint receives, or perhaps returns. However, this is not a good idea. The \texttt{ScoutVessel} entity is a database entity, and it contains fields that are not relevant to the client, e.g. the ID field, the creation timestamp, etc. A change to the database schema, e.g. renaming a field, would break the client program.
+
+It is better to create specific \textit{Data Transfer Objects} (DTOs) for the request and response types. Therefore, we create two DTOs: \texttt{AddScoutVesselRequest} and \texttt{AddScoutVesselResponse}. These classes contain exactly the data, my use case needs from the client/user, and exactly the data, my use case returns to the client/user. I model this with record classes, rather than regular classes, because they are simpler.
 
 \needspace{22\baselineskip}
+\vspace{0.75\baselineskip}
+\noindent
+\begin{minipage}{\textwidth}
 \begin{ridercode}{Java}
 public record AddScoutVesselRequest(
     VesselType type,
@@ -547,13 +570,37 @@ public class ScoutVesselController
 \end{ridercode}
 \captionof{codesnippet}{\texttt{ScoutVesselController} REST presentation adapter}
 \label{lst:three-layered-scout-vessel-controller}
+\end{minipage}
+
+Notice how the controller endpoint receives the request, unwraps the data, and passes it to the service as indidual arguments. This is a fair approach, but there are alternatives, see Subsection~\ref{subsec:three_layered_dtos}.
 
 \subsection{Validation, Errors, and Leaky Boundaries}
 \label{sec:three_layered_validation_errors}
 
-When something goes wrong, each layer still has a different job. Presentation turns HTTP into service arguments and turns outcomes into status codes or client-facing messages; it should not decide whether a carrier is full. The application layer owns policy---required fields, a known carrier, and \texttt{INV-03} (Section~\ref{sec:three_layered_db_constraints})---and should throw clear types such as \texttt{UnknownCarrierException} or \texttt{CarrierAtCapacityException}. Data access runs the SQL and should translate storage failures into persistence errors, not leak \texttt{SQLException} upward unchanged.
+When something goes wrong, each layer still has a different job.
 
-\textbf{Leaky abstractions} are the usual smell when this split collapses: a controller that knows about SQL state, a service that imports HTTP request types, or a REST endpoint that returns persistence entities and hopes the API never needs to evolve. Keep the adapter thin and leave the policy in \texttt{ScoutVesselService}.
+Presentation turns HTTP into service arguments, and turns outcomes into status codes or client-facing messages. It should not decide whether a carrier is full. The application layer owns policy---required fields, a known carrier, and \texttt{INV-03} (Section~\ref{sec:three_layered_db_constraints})---and should throw clear types such as \texttt{UnknownCarrierException} or \texttt{CarrierAtCapacityException}. Data access runs the SQL and should translate storage failures into persistence errors. Do not leak \texttt{SQLException} upward unchanged.
+
+\textbf{Leaky abstractions} are the usual smell when this split collapses: a controller that knows about SQL state, a service that imports HTTP request types, or a REST endpoint that returns persistence entities and hopes the API never needs to evolve. Keep the adapter thin. Leave the policy in \texttt{ScoutVesselService}.
+
+\section{Data Transfer Objects}
+\label{sec:three_layered_dtos}
+
+to be written... XXXXXXXXXXXXXXXXXXXXXXXXXX
+
+Currently, the DTOs are used by client and controller. The controller unwraps the data, to pass to the service, as separate arguments. Is this unwrapping necessary? Could the service accept the DTO directly? Yes, sometimes. It would simplify the \texttt{ScoutVesselService::add} method signature. But there are trade-offs as well.
+
+\begin{itemize}
+    \item Pros
+    \begin{itemize}
+        \item Simplifies the method signature.
+        \item ...
+    \end{itemize}
+    \item Cons
+    \begin{itemize}
+        \item ...
+    \end{itemize}
+\end{itemize}
 
 \section{When the Business Layer Grows}
 \label{sec:three_layered_bll_grows}
@@ -1100,3 +1147,14 @@ When integration churn, testing friction, or the need for core-owned contracts g
 This chapter taught \textbf{data-centric three-layered architecture} inside a logical monolith: the relational schema is the anchor, and software grows upward in predictable layers. The journey was intentionally bottom-up: design tables and write SQL, implement JDBC DAOs and persistence entities (Code snippets~\ref{lst:three-layered-kaiju-entity}--\ref{lst:three-layered-connection-provider}), add Transaction Script services (Code snippet~\ref{lst:three-layered-confirm-detection-service}) with explicit transaction boundaries, expose thin REST adapters (Code snippet~\ref{lst:three-layered-kaiju-controller}), then extend the shape when complexity appears---shared helpers and assemblers, optional \texttt{dtos} (Figure~\ref{fig:three_layered_package_dtos}), infrastructure for alerts (Code snippet~\ref{lst:three-layered-alert-publisher}), read assembly (Code snippets~\ref{lst:three-layered-briefing-dao}--\ref{lst:three-layered-briefing-controller}), and controlled relaxed reads where policy does not apply. Sections on DTO modules, infrastructure renaming, and advanced read strategies are \textbf{evolution} topics, not day-one requirements.
 
 For your course work, hand-written SQL stays in \texttt{persistence}; layers exist so that SQL, HTTP details, and business policy do not collapse into one place. When provider-shaped DAOs, testing friction, or integration churn grow, hexagonal architecture offers a behavior-first refinement (Section~\ref{sec:three_layered_hexagonal_bridge})---not because layering failed, but because the problem outgrew schema-led defaults. For CRUD-heavy, transactional systems that genuinely center on accurate record capture, the classic three layers remain a strong, teachable default.
+
+\section{Database Responsibilities}
+\label{sec:three_layered_database_responsibilities}
+
+Relational database can do a lot more that just store data. You can implement validation, constraints, behaviour, rules, functions, and much more. With a database-centric system, we could consider the database the "last line of defense" for the system, and argue that this is the place for that validation, not in the business layer.
+
+This approach has been used, and sometimes still is. You can essentially strip away \textit{most} of the business layer, and have the database do all the work. I chose not to go this way, as this is generally not a good idea. 
+
+Keeping all these things (validation, constraints, rules, etc.) in the database, makes it a lot harder to work with, to update, and to test. It is also a lot harder to reason about, and to understand the system.
+
+This realization is why business logic is moving up to its own layer. And then, in chapter~\ref{ch:hexagonal}, we will see how to remove even more focus from the database. I needed to strike a balance for this chapter.
