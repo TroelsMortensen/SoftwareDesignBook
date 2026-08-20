@@ -30,3 +30,8 @@ public interface PlaceOrderPort {
 - When referencing patterns or practices, use the \todo{text here} LaTeX command to add a comment about cross-references to be added later.
 - When coming up with examples, use the Case.md file to get ideas. 
 - All code examples should be formatted according to the CodeFormattingRules.md file.
+- several authoring files are in the authoring folder, including 
+    - Case.md: a domain reference file, with the canonical terms and aliases, and the case study for the book.
+    - CodeFormattingRules.md: a file with the rules for formatting code examples.
+    - ProseStyle.md: a file with the rules for writing prose.
+    - DiagramColors.md: a file with the rules for coloring tikz diagrams

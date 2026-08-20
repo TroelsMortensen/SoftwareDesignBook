@@ -209,6 +209,12 @@ These scenarios are intentionally concise and reusable. They are anchors for exa
 - **Expected Outcome:** Mission proceeds only if manned safety constraints hold.
 - **Architectural Stressor:** Rule enforcement on command-side validation.
 
+### SCN-07 Add New Scout Vessel
+- **Context:** Fleet registry needs a new Scout Vessel assigned to an existing Command Carrier.
+- **Trigger:** Operations registers a vessel (type, model, max depth rating) against a carrier.
+- **Expected Outcome:** Vessel record created and docked under the carrier when capacity allows; rejected when the carrier is already at `DeploymentCapacity` (`INV-03`).
+- **Architectural Stressor:** Schema-first write path with validation and capacity policy in the business layer.
+
 ---
 
 ## 9. Sample Data Examples

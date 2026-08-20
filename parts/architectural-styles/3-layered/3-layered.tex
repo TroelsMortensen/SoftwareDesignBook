@@ -171,7 +171,7 @@ In the package structure, entities belong \textit{inside} the persistence layer,
 \section{Classic Build Order}
 \label{sec:three_layered_build_order}
 
-Different types of architecture may encourage different build orders, i.e. which layer do you start with, when implementing a new feature.
+Different types of architecture may encourage different build orders, i.e. which layer do you start with, when implementing a new feature. The ideas are diagrammed in Figure~\ref{fig:three_layered_build_order}.
 
 Generally, we have:
 
@@ -249,380 +249,311 @@ Generally, we have:
 
 For the three-layered, database-centric approach, the bottom-up approach is common. This ensures that you never write code, which depends on something, you do not yet have. 
 
-I often used the top-down approach, in my own professional carrier, it helped me think about how the user would interact with the system, if I started with the UI. However, my UI would have to call methods on the layer below, which I had not yet defined, so I would have to go back and forth, create empty placeholders. This approach allowed me to think about the feature \textit{as I developed it}, but that is not always ideal.
-
-If you think the feature thoroughly through first, then the bottom-up approach is fairly straight forward.
+I often used the top-down approach, in my own professional carrier, it helped me think about how the user would interact with the system, if I started with the UI. However, my UI would have to call methods on the layer below, which I had not yet defined, so I would have to go back and forth, create empty placeholders. This approach allowed me to think about the feature \textit{as I developed it}, but that is not always ideal. I think good wireframe designs can help you think through the feature thoroughly, and then the bottom-up approach is fairly straight forward.
 
 Neither approach is necessarily better, the situations may vary, personal preferences may differ. And in upcoming chapters, you will see that third approach, the inside-out, which switches focus to the domain logic first.
 
 \section{Implementation Example}
 \label{sec:three_layered_implementation_example}
 
-I think we have the three layers in place, and it is time to look at some code. Let's do a simple JavaFX example
+I think we have the three layers in place, and trust their respective responsibilities are clear. I also hope the package organization is obvious, for now. It is time to look at some code. Let's walk through a simple REST-like Web API for \texttt{Add New Scout Vessel} (SCN-07), building bottom-up from the schema.
 
-When a team adds a feature in this style, work usually flows \textbf{bottom-up}:\autocite{microsoft2003layered}
-\begin{enumerate}
-    \item update database schema (new table, new columns, etc.) 
-    \item update the data access layer (mapping, DAOs),
-    \item update application layer classes that use those data shapes,
-    \item update the presentation layer to use the new data shapes.
-\end{enumerate}
+Figure~\ref{fig:three_layered_scout_packages} shows the packages we will touch. Nothing exotic appears here: the same three layer roots you already know, with entities and DAOs nested under persistence, and a service under application.
 
-\section{Step 1: Database and Data Access Layer}
-\label{sec:three_layered_step1}
+\needspace{12\baselineskip}
+\begin{figure}[h]
+\centering
+\begin{minipage}{0.55\textwidth}
+\dirtree{%
+.1 \foldericon\ com.abyssalwatch/.
+.2 \foldericon\ presentation/.
+.2 \foldericon\ application/.
+.3 \foldericon\ services/.
+.2 \foldericon\ persistence/.
+.3 \foldericon\ entities/.
+.3 \foldericon\ dao/.
+.3 \foldericon\ jdbc/.
+}
+\end{minipage}
+\caption{Packages touched by \texttt{Add New Scout Vessel}.}
+\label{fig:three_layered_scout_packages}
+\end{figure}
 
-We start with the database because the schema is the blueprint. For \texttt{Confirm First Kaiju Detection} we need at least a \texttt{breach} table and a \texttt{kaiju} table with a foreign key to the origin breach (\texttt{INV-04}). For \texttt{View Mission Kaiju Briefing} (Section~\ref{sec:three_layered_view_assembly}) we also need a \texttt{mission} table linked to the tracked Kaiju.
+\subsection{Database Schema}
+\label{sec:three_layered_scout_schema}
 
-\subsection{Schema and Entity Mapping}
-\label{sec:three_layered_schema_entities}
+Because we are building bottom-up, the first design artifact is still the tables. For SCN-07 we need two of them and one foreign key: every Scout Vessel belongs to a Command Carrier, and that carrier publishes a \texttt{deployment\_capacity} we will later enforce as policy (\texttt{INV-03}).
 
 A simplified relational sketch:
 \begin{itemize}
-    \item \texttt{breach(id, ...)}
-    \item \texttt{kaiju(id, codename, classification, origin\_breach\_id, mission\_id, ...)} with \texttt{origin\_breach\_id} referencing \texttt{breach(id)} and \texttt{mission\_id} referencing \texttt{mission(id)} when assigned
-    \item \texttt{mission(id, status, ...)} for briefing state (for example \texttt{Briefed}, \texttt{Deployed})
+    \item \texttt{command\_carrier(\underline{id}, deployment\_capacity, ...)}
+    \item \texttt{scout\_vessel(\underline{id}, type, model, max\_depth\_rating, carrier\_id, ...)} with \texttt{carrier\_id} referencing \texttt{command\_carrier(id)}
 \end{itemize}
 
-We map these tables to entity classes in \texttt{persistence.entities}; Code snippet~\ref{lst:three-layered-kaiju-entity} shows the shape for \texttt{kaiju}. Field names mirror the columns in the \texttt{CREATE TABLE} scripts you write. Close alignment between tables and entity classes is a \textbf{feature} in data-centric systems: it keeps transactional CRUD predictable.\autocite{microsoft2003layered}
+A production Scout Vessel row would also carry current depth, battery level, sensor suite, and more. We keep only a handful of columns so the layering story stays visible; adding columns later does not change which layer owns which responsibility.
+
+\subsection{Entities}
+\label{sec:three_layered_scout_entity}
+
+Next we map those tables to classes in \texttt{persistence.entities}. In a data-centric style this mapping is meant to be almost boring: field names follow columns, and the entity is a faithful shape of the row.\autocite{microsoft2003layered} That closeness is what makes CRUD predictable when the schema is the anchor.
+
+The types are intentionally \textbf{anemic}---fields, getters, and setters, and rarely much more. Behaviour and rules live in services, not on the entity. That is common for this architecture, not a law of nature. If you later adopt ideas from Domain-Driven Design, you can enrich entities with domain logic; just notice that you are then stepping away from the classic table-shaped habit this chapter teaches.
 
 \needspace{14\baselineskip}
+\vspace{0.75\baselineskip}
+\noindent
+\begin{minipage}{\textwidth}
 \begin{ridercode}{Java}
-// persistence.entities - table-shaped entity (no ORM)
-public class KaijuEntity
+// persistence.entities
+public class ScoutVessel
 {
     private String id;
-    private String codename;
-    private KaijuClassification classification;
-    private String originBreachId;
+    private VesselType type;
+    private String model;
+    private double maxDepthRating;
+    private String carrierId;
     // constructors, getters, setters omitted
 }
 \end{ridercode}
-\captionof{codesnippet}{\texttt{KaijuEntity} table-shaped persistence entity}
-\label{lst:three-layered-kaiju-entity}
+\captionof{codesnippet}{\texttt{ScoutVesselEntity} table-shaped persistence entity}
+\label{lst:three-layered-scout-vessel-entity}
+\end{minipage}
 
-\subsection{DAOs and Unit of Work}
-\label{sec:three_layered_persistence_dao_uow_java}
+\texttt{CommandCarrier} follows the same pattern. For this use case we only need \texttt{id} and \texttt{deploymentCapacity}, so we leave that class out of the listing.
 
-The data access layer exposes DAOs defined from storage needs. The business layer depends on these abstractions; SQL and JDBC details stay in \texttt{persistence.jdbc}.
+\subsection{DAO Interfaces}
+\label{sec:three_layered_scout_dao}
 
-Contracts are often \textit{provider-shaped}: interfaces mirror what storage already offers (\texttt{findById}, \texttt{save}) because the data access layer defines them from tables first. That is mockable and effective for data-centric work.
+With entities in place, the data access layer exposes DAO interfaces (Chapter~\ref{ch:data_access_object})---typically one interface per entity. The application layer depends on those contracts. JDBC, SQL, and connection handling stay in \texttt{persistence.jdbc}; we omit those implementations here so we can stay focused on the seams between layers.
 
-A table-shaped method fits when the schema supports it: \texttt{KaijuDao.findByMissionId(...)} in Code snippet~\ref{lst:three-layered-dao-contracts} because \texttt{kaiju.mission\_id} links a Kaiju to a mission. A use-case-shaped need such as \textit{find all sensors within radius of a breach} does not map cleanly to one table method---the DAO starts to fight the vocabulary the use case needs. That friction is a signal to evolve toward core-owned ports (Chapter~\ref{ch:hexagonal}), not a reason to abandon DAOs for straightforward CRUD.
+In this style the DAO methods are often \textit{provider-shaped}: they look like what the database already offers (\texttt{findById}, \texttt{save}, a count by foreign key) because we designed them from the tables, not from a use-case vocabulary invented first. Code snippet~\ref{lst:three-layered-scout-dao} shows only what SCN-07 needs.
 
-\needspace{18\baselineskip}
+\needspace{16\baselineskip}
 \begin{ridercode}{Java}
-public interface BreachDao
+public interface CommandCarrierDao
 {
 
-    Optional<BreachEntity> findById(BreachId breachId);
+    Optional<CommandCarrierEntity> findById(
+        String carrierId
+    );
 
 }
 
-public interface KaijuDao
+public interface ScoutVesselDao
 {
 
-    void save(KaijuEntity kaiju);
+    int countByCarrierId(String carrierId);
 
-    Optional<KaijuEntity> findByMissionId(MissionId missionId);
-
-}
-
-public interface UnitOfWork
-{
-
-    <T> T execute(Supplier<T> action);
+    void save(ScoutVesselEntity vessel);
 
 }
 \end{ridercode}
-\captionof{codesnippet}{\texttt{BreachDao}, \texttt{KaijuDao}, and \texttt{UnitOfWork} contracts}
-\label{lst:three-layered-dao-contracts}
-
-The JDBC implementations below follow the same pattern: obtain a \texttt{Connection} from \texttt{ConnectionProvider.current()}, run parameterized SQL, and translate \texttt{SQLException} into \texttt{PersistenceException}.
-
-\needspace{14\baselineskip}
-\begin{ridercode}{Java}
-public final class JdbcBreachDao implements BreachDao
-{
-    private final ConnectionProvider connections;
-
-    @Override
-    public Optional<BreachEntity> findById(BreachId breachId)
-    {
-        String sql = "SELECT id FROM breach WHERE id = ?";
-        Connection conn = connections.current();
-        try (PreparedStatement ps = conn.prepareStatement(sql))
-        {
-            ps.setString(1, breachId.value());
-            try (ResultSet rs = ps.executeQuery())
-            {
-                if (!rs.next())
-                {
-                    return Optional.empty();
-                }
-                return Optional.of(
-                    new BreachEntity(rs.getString("id"))
-                );
-            }
-        }
-        catch (SQLException ex)
-        {
-            throw new PersistenceException(
-                "Failed to load breach",
-                ex
-            );
-        }
-    }
-}
-\end{ridercode}
-\captionof{codesnippet}{\texttt{JdbcBreachDao.findById}}
-\label{lst:three-layered-jdbc-breach-dao}
-
-\texttt{JdbcBreachDao.findById} is a read-only lookup: a single \texttt{SELECT} with one bind parameter, returning \texttt{Optional.empty()} when no row exists.
-
-\needspace{14\baselineskip}
-\begin{ridercode}{Java}
-public final class JdbcKaijuDao implements KaijuDao
-{
-    private final ConnectionProvider connections;
-
-    @Override
-    public void save(KaijuEntity kaiju)
-    {
-        String sql = """
-            INSERT INTO kaiju (
-                id, codename, classification, origin_breach_id
-            )
-            VALUES (?, ?, ?, ?)
-            """;
-        Connection conn = connections.current();
-        // Do not close conn: UnitOfWork owns the lifecycle.
-        try (PreparedStatement ps = conn.prepareStatement(sql))
-        {
-            ps.setString(1, kaiju.getId());
-            ps.setString(2, kaiju.getCodename());
-            ps.setString(
-                3,
-                kaiju.getClassification().name()
-            );
-            ps.setString(4, kaiju.getOriginBreachId());
-            ps.executeUpdate();
-        }
-        catch (SQLException ex)
-        {
-            throw new PersistenceException(
-                "Failed to save kaiju",
-                ex
-            );
-        }
-    }
-}
-\end{ridercode}
-\captionof{codesnippet}{\texttt{JdbcKaijuDao.save}}
-\label{lst:three-layered-jdbc-kaiju-dao-save}
-
-\texttt{JdbcKaijuDao.save} performs an \texttt{INSERT} whose columns mirror \texttt{KaijuEntity}. The comment on \texttt{connections.current()} matters: the DAO must not close the connection while \texttt{UnitOfWork} still owns the transaction.
-
-\needspace{14\baselineskip}
-\begin{ridercode}{Java}
-public final class JdbcUnitOfWork implements UnitOfWork
-{
-    private final ConnectionProvider connections;
-
-    @Override
-    public <T> T execute(Supplier<T> action)
-    {
-        try (Connection conn = connections.open())
-        {
-            conn.setAutoCommit(false);
-            try
-            {
-                connections.bind(conn);
-                T result = action.get();
-                conn.commit();
-                return result;
-            }
-            catch (RuntimeException ex)
-            {
-                conn.rollback();
-                throw ex;
-            }
-            finally
-            {
-                connections.unbind();
-            }
-        }
-        catch (SQLException ex)
-        {
-            throw new PersistenceException(
-                "Transaction failed",
-                ex
-            );
-        }
-    }
-}
-\end{ridercode}
-\captionof{codesnippet}{\texttt{JdbcUnitOfWork.execute}}
-\label{lst:three-layered-jdbc-unit-of-work}
-
-\texttt{JdbcUnitOfWork.execute} opens the connection, disables auto-commit, binds it for nested DAO calls, and commits or rolls back on success or failure.
-
-\needspace{10\baselineskip}
-\begin{ridercode}{Java}
-public interface ConnectionProvider
-{
-
-    Connection open();
-
-    void bind(Connection connection);
-
-    Connection current();
-
-    void unbind();
-
-}
-\end{ridercode}
-\captionof{codesnippet}{\texttt{ConnectionProvider}}
-\label{lst:three-layered-connection-provider}
-
-In Code snippet~\ref{lst:three-layered-connection-provider}, \texttt{ConnectionProvider} supplies the JDBC \texttt{Connection} for the current unit of work: \texttt{open} and \texttt{bind} for \texttt{JdbcUnitOfWork}, \texttt{current} for DAOs in the same transaction. DAO implementations must not close a connection obtained from \texttt{current()} while the unit of work is still active.
+\captionof{codesnippet}{\texttt{CommandCarrierDao} and \texttt{ScoutVesselDao} contracts}
+\label{lst:three-layered-scout-dao}
 
 \subsection{Database Constraints and Business Rules}
 \label{sec:three_layered_db_constraints}
 
-Use the database for \textbf{structural integrity} and the business layer for \textbf{policy}:
-\begin{itemize}
-    \item \textbf{Database:} foreign keys (for example \texttt{INV-04} via \texttt{origin\_breach\_id}), \texttt{NOT NULL}, unique indexes---the safety net that still holds under races and alternate callers.
-    \item \textbf{Business layer:} mission state gates, classification rules, and user-facing validation messages---the place that expresses intent.
-    \item \textbf{Avoid:} triggers or stored procedures that encode policy (Section~\ref{sec:three_layered_guardrails}).
-\end{itemize}
+Before we write the service, it helps to draw a line between what the database should guarantee and what the business layer should decide.
 
-For \texttt{Confirm First Kaiju Detection}, the service in Code snippet~\ref{lst:three-layered-confirm-detection-service} checks that the origin breach exists before insert; the foreign key on \texttt{origin\_breach\_id} still protects integrity if two requests race. Prefer friendly errors from the service; let the database enforce what must never be violated.
+The database is good at \textbf{structural integrity}: foreign keys (a \texttt{carrier\_id} must point at a real carrier), \texttt{NOT NULL}, unique indexes. Those constraints are a safety net. They still hold under races, alternate callers, and the odd script someone runs against the database outside your application.
 
-\section{Step 2: Business Logic Layer}
-\label{sec:three_layered_step2}
+The business layer is where \textbf{policy} belongs: capacity checks, clear validation messages, and the sequence of steps in the use case. That is also where intent is easiest to read later. Prefer not to hide policy in triggers or stored procedures (Section~\ref{sec:three_layered_guardrails})---those tend to surprise the next developer who only reads the Java.
 
-With data structures in place, we write business services that load and save through the data access layer and enforce procedural rules. For \texttt{Confirm First Kaiju Detection}, the service validates that the origin breach exists, constructs a new Kaiju record shape, and persists it inside a transaction.
+For SCN-07 that split looks concrete. The service will refuse an assignment when the carrier is already at capacity, and it should say so in an application-level error. The foreign key still rejects a missing carrier if something slips past. Friendly messages come from the service; absolute ``this must never happen'' rules stay in the schema.
 
-The business layer knows entity shapes because the data access layer exposed them (Code snippet~\ref{lst:three-layered-kaiju-entity})---not because we modeled the use case in a vacuum first.
+\subsection{Application Layer}
+\label{sec:three_layered_scout_service}
 
-\subsection{Transaction Script Services}
-\label{sec:three_layered_transaction_script}
+Now the application layer can do its job: load and save through the DAOs, and enforce the procedural rules for the use case. Notice the direction of dependency. The service already knows the entity shapes because the data access layer exposed them (Code snippet~\ref{lst:three-layered-scout-vessel-entity}). We did not invent a separate domain model first and then force the tables to catch up.
 
-Table-shaped types in \texttt{persistence.entities} are intentionally \textbf{anemic} in this style---data containers with little or no behavior. Rules and sequencing live in services (and helpers such as \texttt{factory} or \texttt{assembler}), not in entity methods. That differs from Fowler's domain-layer variation in Section~\ref{sec:three_layered_fowler_variation}, where behavior may live in a model that is not tied one-to-one to tables.
+\texttt{ScoutVesselService} is a classic Fowler \textbf{Transaction Script}: one use-case method that scripts a path over the DAOs.\autocite{fowler2002patterns} \todoinref{add reference to Transaction Script pattern chapter when written} Code snippets~\ref{lst:three-layered-scout-vessel-service-shell}--\ref{lst:three-layered-scout-vessel-service-validate} show the class in pieces.
 
-\subsection{Business Service Example in Java}
-\label{sec:three_layered_application_service_java}
-
-\needspace{20\baselineskip}
+\needspace{14\baselineskip}
+\vspace{0.75\baselineskip}
+\noindent
+\begin{minipage}{\textwidth}
 \begin{ridercode}{Java}
-public final class ConfirmKaijuDetectionService
+public final class ScoutVesselService
 {
-    private final BreachDao breachDao;
-    private final KaijuDao kaijuDao;
-    private final UnitOfWork unitOfWork;
+    private final CommandCarrierDao carrierDao;
+    private final ScoutVesselDao vesselDao;
 
-    public KaijuId confirmDetection(
-        String codename,
-        KaijuClassification classification,
-        BreachId originBreachId
+    public ScoutVesselService(
+        CommandCarrierDao carrierDao,
+        ScoutVesselDao vesselDao
     )
     {
-        return unitOfWork.execute(() ->
-        {
-            breachDao.findById(originBreachId)
-                .orElseThrow();
+        this.carrierDao = carrierDao;
+        this.vesselDao = vesselDao;
+    }
 
-            KaijuEntity kaiju = new KaijuEntity();
-            kaiju.setId(KaijuId.generate().value());
-            kaiju.setCodename(codename);
-            kaiju.setClassification(classification);
-            kaiju.setOriginBreachId(originBreachId.value());
+    // methods follow in subsequent snippets
+}
+\end{ridercode}
+\captionof{codesnippet}{\texttt{ScoutVesselService} class shell}
+\label{lst:three-layered-scout-vessel-service-shell}
+\end{minipage}
 
-            kaijuDao.save(kaiju);
-            return new KaijuId(kaiju.getId());
-        });
+The \texttt{add} method is the heart of SCN-07. After basic checks, it loads the carrier, counts how many Scout Vessels are already assigned, and only then builds and saves a new row. That capacity comparison is \texttt{INV-03} made explicit in code.
+
+\needspace{22\baselineskip}
+\vspace{0.75\baselineskip}
+\noindent
+\begin{minipage}{\textwidth}
+\begin{ridercode}{Java}
+public String add(
+    VesselType type,
+    String model,
+    double maxDepthRating,
+    String carrierId
+)
+{
+    validateAdd(
+        type,
+        model,
+        maxDepthRating,
+        carrierId
+    );
+
+    CommandCarrierEntity carrier =
+        carrierDao.findById(carrierId)
+            .orElseThrow(
+                () -> new UnknownCarrierException(
+                    carrierId
+                )
+            );
+
+    int assigned =
+        vesselDao.countByCarrierId(carrierId);
+    if (assigned >= carrier.getDeploymentCapacity())
+    {
+        throw new CarrierAtCapacityException(
+            carrierId
+        );
+    }
+
+    ScoutVesselEntity vessel =
+        new ScoutVesselEntity();
+    vessel.setId(VesselId.generate().value());
+    vessel.setType(type);
+    vessel.setModel(model);
+    vessel.setMaxDepthRating(maxDepthRating);
+    vessel.setCarrierId(carrierId);
+
+    vesselDao.save(vessel);
+    return vessel.getId();
+}
+\end{ridercode}
+\captionof{codesnippet}{\texttt{ScoutVesselService.add} orchestration}
+\label{lst:three-layered-scout-vessel-service-add}
+\end{minipage}
+
+The input checks themselves are deliberately ordinary---nulls, blank strings, a non-positive depth rating. We park them in a helper so the orchestration above stays readable. They are not the interesting rule; the capacity check is.
+
+\needspace{18\baselineskip}
+\vspace{0.75\baselineskip}
+\noindent
+\begin{minipage}{\textwidth}
+\begin{ridercode}{Java}
+private void validateAdd(
+    VesselType type,
+    String model,
+    double maxDepthRating,
+    String carrierId
+)
+{
+    if (type == null)
+    {
+        throw new IllegalArgumentException(
+            "type is required"
+        );
+    }
+    if (model == null || model.isBlank())
+    {
+        throw new IllegalArgumentException(
+            "model is required"
+        );
+    }
+    if (maxDepthRating <= 0)
+    {
+        throw new IllegalArgumentException(
+            "maxDepthRating must be positive"
+        );
+    }
+    if (carrierId == null || carrierId.isBlank())
+    {
+        throw new IllegalArgumentException(
+            "carrierId is required"
+        );
     }
 }
 \end{ridercode}
-\captionof{codesnippet}{\texttt{ConfirmKaijuDetectionService} transaction script}
-\label{lst:three-layered-confirm-detection-service}
+\captionof{codesnippet}{\texttt{ScoutVesselService.validateAdd} input checks}
+\label{lst:three-layered-scout-vessel-service-validate}
+\end{minipage}
 
-Code snippet~\ref{lst:three-layered-confirm-detection-service} follows Fowler's \textbf{Transaction Script} pattern: a procedural script over the DAOs in Code snippet~\ref{lst:three-layered-dao-contracts}, with one use case per method.\autocite{fowler2002patterns} \todoinref{add reference to Transaction Script pattern chapter when written}
+Read those three snippets as one class. Reject nonsense early, refuse an overcrowded carrier with a clear exception, then persist. That is the whole write path for SCN-07 in the application layer.
 
-\section{Step 3: Presentation Layer}
-\label{sec:three_layered_step3}
+\subsection{Presentation Layer}
+\label{sec:three_layered_scout_controller}
 
-\needspace{12\baselineskip}
-\tododiagram{write use case flow: presentation controller to ConfirmKaijuDetectionService to DAOs to database}
-\begin{figure}[htbp]
-\centering
-\diagramplaceholder{KaijuController $\rightarrow$ ConfirmKaijuDetectionService $\rightarrow$ DAOs $\rightarrow$ database}
-\caption{\texttt{Confirm First Kaiju Detection} write flow through the layers (diagram to be added).}
-\label{fig:three_layered_confirm_write_flow}
-\end{figure}
+What remains is to expose the service to the outside world. Presentation should stay thin: accept a request, call the service, shape a response. Capacity policy does not belong here, and neither do direct DAO calls on a write like this.
 
-Finally we expose business services to users. Figure~\ref{fig:three_layered_confirm_write_flow} summarizes the write path for \texttt{Confirm First Kaiju Detection}. The presentation layer stays thin: parse input, call the business service, format the response. It must not embed business rules or call DAOs directly.
+The listing uses Spring MVC annotations (\texttt{@RestController}, \texttt{@PostMapping}) because that is a familiar way to expose HTTP in Java courses. The architectural point is not Spring. It is the adapter: map transport types in, delegate, map a result out. The same \texttt{ScoutVesselService} could sit behind a CLI, a scheduled job, or a message consumer with no change to the business rule.
 
-The examples use \textbf{Spring MVC} annotations (\texttt{@RestController}, \texttt{@PostMapping}) as one common way to expose HTTP in Java. The architectural rule is thin adapters that delegate to services---not Spring itself. The same structure applies with other web frameworks or with non-HTTP entry points (Section~\ref{sec:three_layered_other_channels}).
-
-Typed request and response records can live in \texttt{presentation.web} at first, or in a dedicated \texttt{dtos} module when API contracts need stronger isolation (Section~\ref{sec:three_layered_dto_module}).
-
-\subsection{Presentation Mapping Example in Java}
-\label{sec:three_layered_presentation_mapping_java}
-
-Code snippet~\ref{lst:three-layered-kaiju-controller} shows a thin REST adapter: it maps HTTP input to service parameters and delegates to Code snippet~\ref{lst:three-layered-confirm-detection-service}.
-
-\needspace{16\baselineskip}
+\needspace{22\baselineskip}
 \begin{ridercode}{Java}
-public record ConfirmKaijuDetectionRequest(
-    String codename,
-    KaijuClassification classification,
-    BreachId originBreachId
-) {}
+public record AddScoutVesselRequest(
+    VesselType type,
+    String model,
+    double maxDepthRating,
+    String carrierId
+){}
 
-public record ConfirmKaijuDetectionResponse(String kaijuId) {}
+public record AddScoutVesselResponse(
+    String vesselId
+){}
 
 @RestController
-@RequestMapping("/kaiju-detections")
-public class KaijuController
+@RequestMapping("/scout-vessels")
+public class ScoutVesselController
 {
-    private final ConfirmKaijuDetectionService service;
+    private final ScoutVesselService service;
 
-    @PostMapping
-    public ResponseEntity<ConfirmKaijuDetectionResponse> confirm(
-        @RequestBody ConfirmKaijuDetectionRequest request
+    public ScoutVesselController(
+        ScoutVesselService service
     )
     {
-        KaijuId id = service.confirmDetection(
-            request.codename(),
-            request.classification(),
-            request.originBreachId()
+        this.service = service;
+    }
+
+    @PostMapping
+    public ResponseEntity<AddScoutVesselResponse> add(
+        @RequestBody AddScoutVesselRequest request
+    )
+    {
+        String id = service.add(
+            request.type(),
+            request.model(),
+            request.maxDepthRating(),
+            request.carrierId()
         );
 
         return ResponseEntity.accepted()
-            .body(new ConfirmKaijuDetectionResponse(id.value()));
+            .body(new AddScoutVesselResponse(id));
     }
 }
 \end{ridercode}
-\captionof{codesnippet}{\texttt{KaijuController} REST presentation adapter}
-\label{lst:three-layered-kaiju-controller}
-
-\subsection{Other Driving Entry Points}
-\label{sec:three_layered_other_channels}
-
-Presentation is any \textbf{driving} entry point that translates outside interaction into calls the business layer understands. In this chapter we use a REST controller (Code snippet~\ref{lst:three-layered-kaiju-controller}) because three-layered systems in the course are usually exposed through HTTP. The same business service (Code snippet~\ref{lst:three-layered-confirm-detection-service}) could equally be invoked from a CLI handler, a scheduled job, or a message consumer: keep the adapter thin, delegate to the service, and do not call DAOs directly on writes. Business rules stay in \texttt{application}; only the transport changes.
+\captionof{codesnippet}{\texttt{ScoutVesselController} REST presentation adapter}
+\label{lst:three-layered-scout-vessel-controller}
 
 \subsection{Validation, Errors, and Leaky Boundaries}
 \label{sec:three_layered_validation_errors}
 
-Each layer has a distinct job when input fails or storage rejects a change:
-\begin{itemize}
-    \item \textbf{Presentation} parses and validates \textit{shape}: required fields, formats, and ranges suitable for HTTP or UI. It maps outcomes to status codes or messages the client sees. It does not decide business policy.
-    \item \textbf{Business logic} enforces \textit{policy}: for example that the origin breach exists before insert (Section~\ref{sec:three_layered_db_constraints}). Prefer clear application exceptions (\texttt{UnknownBreachException}) over generic failures.
-    \item \textbf{Data access} runs SQL and translates \texttt{SQLException} into persistence-layer failures. Map those to business-meaningful errors at the boundary before they reach presentation, rather than leaking raw SQL state upward.
-\end{itemize}
+When something goes wrong, each layer still has a different job. Presentation turns HTTP into service arguments and turns outcomes into status codes or client-facing messages; it should not decide whether a carrier is full. The application layer owns policy---required fields, a known carrier, and \texttt{INV-03} (Section~\ref{sec:three_layered_db_constraints})---and should throw clear types such as \texttt{UnknownCarrierException} or \texttt{CarrierAtCapacityException}. Data access runs the SQL and should translate storage failures into persistence errors, not leak \texttt{SQLException} upward unchanged.
 
-\textbf{Leaky abstractions} appear when layers share the wrong types: \texttt{SQLException} or \texttt{ResultSet} in a controller, HTTP request types in a service, or persistence entities returned directly from REST without a DTO evolution path (Section~\ref{sec:three_layered_dto_module}). The \texttt{orElseThrow()} calls in Code snippets~\ref{lst:three-layered-confirm-detection-service} and~\ref{lst:three-layered-kaiju-controller} are placeholders; production code should throw domain- or application-level errors the presentation layer can translate consistently.
+\textbf{Leaky abstractions} are the usual smell when this split collapses: a controller that knows about SQL state, a service that imports HTTP request types, or a REST endpoint that returns persistence entities and hopes the API never needs to evolve. Keep the adapter thin and leave the policy in \texttt{ScoutVesselService}.
 
 \section{When the Business Layer Grows}
 \label{sec:three_layered_bll_grows}
