@@ -359,7 +359,43 @@ public interface ScoutVesselDao
 \end{minipage}
 
 Looking for a \texttt{CommandCarrier} may not always result in actually finding any. That case can be handled in different ways: returning null, throwing an exception, or returning an empty optional. I prefer the latter, as I find it more explicit and easier to reason about. The Option pattern is introduced in Chapter~\ref{ch:option_pattern}.
- 
+
+\subsection{Transforming Exceptions}
+\label{sec:three_layered_transforming_exceptions}
+
+Whenever your program interact with the outside world, e.g. files or database, something can go wrong. In those cases, a specific exception is thrown. If you are interacting with a relational database, and your SQL query is invalid, it will result in an SQLException.
+
+It is important to catch this exception, and transform it into a custom exception that is more appropriate for the business layer. Too often I see SQLExceptions being handled all the way up in the presentation layer. And now your presentaion layer knows about SQL, and you have entangled your layers. What if you later need to change the database to use a different SQL dialect? Maybe the exception type changes. Or if you swap to a document database, like MongoDB, the exception type changes again. And this change to the exception requires you to change your catch-clauses in the application or presentation layer. This domino effect is not good. 
+
+We want to keep the layers isolated and decoupled, as much as possible. So, we want to catch the exception in the data access layer, and transform it into a stable, custom exception. Code snippet~\ref{lst:three-layered-exception-transform} shows the idea for \texttt{ScoutVesselDao::save}: catch \texttt{SQLException}, wrap it in a \texttt{DataAccessException}, and rethrow. The original exception stays as the \textit{cause}, so diagnostics are not lost.
+
+\needspace{14\baselineskip}
+\vspace{0.75\baselineskip}
+\noindent
+\begin{minipage}{\textwidth}
+\begin{ridercode}{Java}
+public void save(ScoutVesselEntity vessel)
+{
+    try
+    {
+        // JDBC insert omitted
+        preparedStatement.executeUpdate();
+    }
+    catch (SQLException ex)
+    {
+        throw new DataAccessException(
+            "Failed to save scout vessel",
+            ex
+        );
+    }
+}
+\end{ridercode}
+\captionof{codesnippet}{Catching \texttt{SQLException} and wrapping it}
+\label{lst:three-layered-exception-transform}
+\end{minipage}
+
+Upper layers can now depend on \texttt{DataAccessException} alone. If we later swap JDBC for another store, only the data access implementation changes---the catch clauses in the application and presentation layers stay put.
+
 \subsection{Database Constraints and Business Rules}
 \label{sec:three_layered_db_constraints}
 
@@ -376,9 +412,34 @@ So, while relational databases can do a lot more than just store data, it is gen
 \subsection{Application Layer}
 \label{sec:three_layered_scout_service}
 
-Now the application layer can do its job: load and save through the DAOs, and enforce the rules for the use case. Notice the dependency direction. The service already knows the entity shapes because the data access layer exposed them (Code snippet~\ref{lst:three-layered-scout-vessel-entity}). We did not invent a separate domain model first and then force the tables to catch up. That is the data-centric habit in action.
+Now the application layer can do its job: load and save through the DAOs, and enforce the rules for the use case. Notice the dependency direction, the service imports the DAO interfaces, creating a dependency: Application --> Persistence. 
+
+The service already knows the entity shapes because the data access layer exposed them (Code snippet~\ref{lst:three-layered-scout-vessel-entity}). We did not invent a separate domain model first and then force the tables to catch up. That is the data-centric habit in action.
 
 \texttt{ScoutVesselService} is a classic Fowler \textbf{Transaction Script}: one use-case method that scripts a path over the DAOs. Chapter~\ref{ch:transaction_script_pattern} introduces the Transaction Script pattern in more detail. I show the class in three snippets.
+
+It is common practice to create interfaces for the service layer, to create a bit of abstraction between the service implementation and the presentation layer. While we are probably not going to swap out the service implementation, nor are we going to mock it in tests, there are potentially other benefits, like being able to add \textit{decorators} to the service layer (see Chapter~\ref{ch:decorator_pattern}) to add logging, caching, or other functionality.
+
+For completeness, I will just add an interface to my service class, see Code snippet~\ref{lst:three-layered-scout-vessel-service-interface}.
+
+\needspace{14\baselineskip}
+\vspace{0.75\baselineskip}
+\noindent
+\begin{minipage}{\textwidth}
+\begin{ridercode}{Java}
+public interface ScoutVesselService
+{
+    int add(
+        VesselType type,
+        String model,
+        double maxDepthRating,
+        String carrierId
+    );
+}
+\end{ridercode}
+\captionof{codesnippet}{\texttt{ScoutVesselService} interface}
+\label{lst:three-layered-scout-vessel-service-interface}
+\end{minipage}
 
 First, Code snippet~\ref{lst:three-layered-scout-vessel-service-shell} shows the class shell.
 
@@ -520,7 +581,7 @@ I use Spring MVC annotations (\texttt{@RestController}, \texttt{@PostMapping}) b
 
 Here, we have a choice to make. Initially, many students will just use the \texttt{ScoutVessel} entity as the request type, i.e. what the controller endpoint receives, or perhaps returns. However, this is not a good idea. The \texttt{ScoutVessel} entity is a database entity, and it contains fields that are not relevant to the client, e.g. the ID field, the creation timestamp, etc. A change to the database schema, e.g. renaming a field, would break the client program.
 
-It is better to create specific \textit{Data Transfer Objects} (DTOs) for the request and response types. Therefore, we create two DTOs: \texttt{AddScoutVesselRequest} and \texttt{AddScoutVesselResponse}. These classes contain exactly the data, my use case needs from the client/user, and exactly the data, my use case returns to the client/user. I model this with record classes, rather than regular classes, because they are simpler.
+It is better to create specific \textit{Data Transfer Objects} (DTOs, see Chapter~\ref{ch:dto_pattern}) for the request and response types. Therefore, we create two DTOs: \texttt{AddScoutVesselRequest} and \texttt{AddScoutVesselResponse}. These classes contain exactly the data, my use case needs from the client/user, and exactly the data, my use case returns to the client/user. I model this with record classes, rather than regular classes, because they are simpler.
 
 \needspace{22\baselineskip}
 \vspace{0.75\baselineskip}
@@ -579,16 +640,56 @@ Notice how the controller endpoint receives the request, unwraps the data, and p
 
 When something goes wrong, each layer still has a different job.
 
-Presentation turns HTTP into service arguments, and turns outcomes into status codes or client-facing messages. It should not decide whether a carrier is full. The application layer owns policy---required fields, a known carrier, and \texttt{INV-03} (Section~\ref{sec:three_layered_db_constraints})---and should throw clear types such as \texttt{UnknownCarrierException} or \texttt{CarrierAtCapacityException}. Data access runs the SQL and should translate storage failures into persistence errors. Do not leak \texttt{SQLException} upward unchanged.
+Presentation turns HTTP requests into service arguments, and turns outcomes into status codes or client-facing messages. It should not decide whether a carrier is full. The application layer owns policy---required fields, a known carrier, and \texttt{INV-03} (Section~\ref{sec:three_layered_db_constraints})---and should throw clear types such as \texttt{UnknownCarrierException} or \texttt{CarrierAtCapacityException}. Data access runs the SQL and should translate storage failures into persistence errors. Do not leak \texttt{SQLException} upward unchanged.
 
-\textbf{Leaky abstractions} are the usual smell when this split collapses: a controller that knows about SQL state, a service that imports HTTP request types, or a REST endpoint that returns persistence entities and hopes the API never needs to evolve. Keep the adapter thin. Leave the policy in \texttt{ScoutVesselService}.
+\textbf{Leaky abstractions} are the usual smell when this split collapses: a controller that knows about SQL state, a service that imports HTTP request types, or a REST endpoint that returns persistence entities and hopes the API never needs to evolve. We are supposed to keep things isolated with interfaces, i.e. abstractions, but the details behind those abstractions leaks through the boundaries. Keep the adapter thin, and leave the policy in \texttt{ScoutVesselService}.
 
 \section{Data Transfer Objects}
 \label{sec:three_layered_dtos}
 
-to be written... XXXXXXXXXXXXXXXXXXXXXXXXXX
+Currently, the DTOs, or request and response types, are used by client and controller. They both agree on these, and the DTOs therefore become a \textit{contract} between the controller and the client. 
 
-Currently, the DTOs are used by client and controller. The controller unwraps the data, to pass to the service, as separate arguments. Is this unwrapping necessary? Could the service accept the DTO directly? Yes, sometimes. It would simplify the \texttt{ScoutVesselService::add} method signature. But there are trade-offs as well.
+The controller unwraps the data, to pass to the service, as separate arguments. Is this unwrapping necessary? Would it be simpler if the service accepted the DTO directly? Yes, sometimes. It would simplify the \texttt{ScoutVesselService::add} method signature, as well as the work the controller method has to do. We could include the service layer in that contract, which currently exists between client and controller.
+
+Where do we put the DTOs? Previously, they sat pleasently in the presentation layer, the only place they were used, in \textit{our} system. The \textit{shape} of the DTO is also used by the client.
+
+But the application layer cannot reference anything in the presentation layer, this is against the dependency direction.
+
+We could move the DTOs to the application layer, see Figure~\ref{fig:three_layered_dtos_application}.
+
+
+\needspace{12\baselineskip}
+\begin{figure}[h]
+\centering
+\begin{minipage}{0.55\textwidth}
+\dirtree{%
+.1 \foldericon\ com.abyssalwatch/.
+.2 \foldericon\ presentation/.
+.3 \foldericon\ controllers/.
+.3 \foldericon\ \sout{dtos}/.
+.2 \foldericon\ application/.
+.3 \foldericon\ dtos/.
+.3 \foldericon\ interfaces/.
+.3 \foldericon\ services/.
+.2 \foldericon\ persistence/.
+.3 \foldericon\ entities/.
+.3 \foldericon\ dao/.
+.3 \foldericon\ jdbc/.
+}
+\end{minipage}
+\caption{Moving the DTOs to the application layer.}
+\label{fig:three_layered_dtos_application}
+\end{figure}
+
+The DTOs in the application layer is now part of the \textit{contract} the application layer exposes.
+
+This simplifies passing along the data from presentation to application. And it is indeed very rare that presentation has to do anything at all with that data before passing it to the service.
+
+On the other hand, it creates more \textit{coupling}. Depending on your framework (here Spring), you may need to follow a certain shape or certain conventions for DTOs that a controller receives. Some frameworks (perhaps in other languages) encourages you to add extra details or annotations to the request types. But the application layer do not care about this. If you change the way clients interact with your system, it may case changes to the application layer, because you now how to remove or add meta data to the DTOs.
+
+What about a separate set of DTOs? Now the presentation layer owns DTOs for the client/user, and the application layer owns DTOs for the service. This removes the previous coupling between presentation and application, and keeps the method signatures of the service layer simple. But at what cost?
+
+DTOs are a powerful tool, but you have to balance how far you want to take this.
 
 \begin{itemize}
     \item Pros

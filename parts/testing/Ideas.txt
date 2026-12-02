@@ -1,0 +1,37 @@
+AI dev
+
+TDD
+
+Functional
+
+Not as a fixed, widely used industry term — that exact phrase looks like a blend of two older ideas, not a named methodology you’d find in textbooks.
+
+What the pieces usually mean
+
+Spec-driven — write (or agree) a clear behavioral contract first: inputs, outputs, invariants, edge cases. Spec guides code and tests instead of the reverse.
+
+Triangulation — from TDD (Kent Beck): don’t trust one example. Add more cases until the implementation is forced into the general rule, not a hardcoded answer for a single case. Same metaphor as surveying: truth is where independent sightings meet.
+
+What the other AI likely meant
+
+A three-way check: spec ↔ implementation ↔ tests. None is sole truth. If two disagree, something’s wrong (wrong spec, buggy code, or a bad/missing test). Related writings call this “stable triangles” (Fairbanks) or “tri-checks” (alongside co-specs in agentic/spec-driven work).
+
+So: useful shorthand for “drive from a contract, then cross-validate with multiple tests and the code,” not a formal standard you missed. In your Groopr work it would mean something like: SRS/contract tests define producer behavior, strategies implement it, and property/contract tests keep all three honest.
+
+----
+
+"Specification driven triangulation" isn't a standard, named industry term — you won't find it in a textbook glossary or a canonical methodology. It's a portmanteau your other AI likely coined by welding together two real, well-established ideas. Both parts have genuine pedigree, which is why it sounds legitimate.
+
+1. The "triangulation" half comes from Kent Beck's TDD
+In Test-Driven Development: By Example, triangulation is a specific, narrow technique: when you don't know the right generalization, you write a second (and third) failing test whose constraints can't be satisfied by your hardcoded or overly specific implementation. The added constraints force the code to generalize naturally rather than you guessing at the abstraction up front. It's a way of "growing" an algorithm from examples instead of designing it speculatively. The navigation metaphor is that you fix your position from multiple bearings rather than one.
+
+2. The "specification driven" half is Spec-Driven Design/Development
+SDD puts a precise, testable specification at the center: define inputs, outputs, business rules, constraints, and exceptional cases first, then derive tests directly from that spec, then implement only what satisfies them. The point is that tests stop being someone's interpretation and become a contract traceable back to a stated rule.
+
+3. The fusion has recently emerged under other names
+There's a genuine 2025-era idea combining the two — a three-way consistency check between spec, implementation, and tests, where none of the three is treated as authoritative and any disagreement between two of them is treated as a signal of a defect. George Fairbanks calls this a "stable triangle" (IEEE Software, Nov/Dec 2025), analyzing three legs: spec-to-implementation, implementation-to-tests, and tests-to-spec. Juxt's writing calls the same practice a "tri-check," paired with a "co-spec" (a spec that was contested, codified, and corroborated). This framing has gotten traction specifically because LLM-generated code makes single-source-of-truth verification unreliable — redundancy across three artifacts catches mistakes none of them would catch alone.
+
+4. What this means for how you use the phrase
+If your AI used it to mean "cross-check spec, tests, and implementation against each other," that's a real and currently fashionable practice — but call it a stable triangle or tri-check if you want people to know what you mean. If it used it to mean "write multiple spec-derived test cases to force a general implementation," that's just triangulation in the Beck sense applied to a spec-first workflow. Worth asking your other AI which of the two it meant, since they imply different workflows.
+
+Nothing in the Groopr codebase references the term, though your GroupCompositionProducerContractTests.cs is structurally a decent example of the contract-based leg of the idea.
