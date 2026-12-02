@@ -24,7 +24,7 @@ Topics include:
 
 The canonical domain reference for examples is:
 
-- `Case.md` - **Project "Abyssal Watch"** (Deep Sea Kaiju Exploration case study)
+- `authoring/Case.md` - **Project "Abyssal Watch"** (Deep Sea Kaiju Exploration case study)
 
 This document defines:
 
@@ -36,6 +36,9 @@ This document defines:
 
 Use it as the naming and modeling source of truth across chapters.
 
+## For contributors / AI sessions
+
+Start with `authoring/Workspace.md`. It is the short session bootstrap: repo map, working conventions, current WIP, and pointers to Case, prose, code, and diagram contracts.
 
 ## Intended audience
 

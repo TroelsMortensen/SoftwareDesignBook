@@ -1,4 +1,5 @@
 - I am writing a technical book in LaTeX. The book is for software engineering students, as an introduction to the variuos concepts.
+- For project orientation (repo map, WIP, which authoring files to open), read authoring/Workspace.md first.
 When generating content:
 - Use \section and \subsection for hierarchy.
 - Use the listings package for code blocks.
@@ -31,6 +32,7 @@ public interface PlaceOrderPort {
 - When coming up with examples, use the Case.md file to get ideas. 
 - All code examples should be formatted according to the CodeFormattingRules.md file.
 - several authoring files are in the authoring folder, including 
+    - Workspace.md: session bootstrap — repo map, WIP, and pointers to the contracts below.
     - Case.md: a domain reference file, with the canonical terms and aliases, and the case study for the book.
     - CodeFormattingRules.md: a file with the rules for formatting code examples.
     - ProseStyle.md: a file with the rules for writing prose.
