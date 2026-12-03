@@ -1,16 +1,26 @@
 \chapter{Data Access Object}
 \label{ch:data_access_object}
 
-Abyssal Watch stores Scout Vessels, Command Carriers, Breaches, Kaijus, and more in a relational database. Without a clear place for that work, SQL strings, connection handling, and row mapping tend to leak into services---or worse, into controllers. The \textbf{Data Access Object} (DAO) pattern gathers persistence operations behind an abstract interface so callers work with entities and method names, not with JDBC details.\autocite{wikipediaDao,oracleDao}
+Abyssal Watch stores Scout Vessels, Command Carriers, Breaches, Kaijus, and more in a relational database. Without a clear place for that work, SQL strings, connection handling, and row mapping tend to leak into services (business logic layer), or worse, into controllers (presentation layer). The \textbf{Data Access Object} (DAO) pattern gathers persistence operations behind an abstract interface so callers work with entities and method names, not with JDBC details.\autocite{wikipediaDao,oracleDao}
+
+This introduces a loose coupling between persistence logic and the classes using it.
 
 This chapter stays with the pattern itself. Architectural chapters show where DAOs sit in a full stack; here we look at the interface, one JDBC sketch, and the design choices that keep showing up once you put real SQL behind that boundary.
 
 \section{The Problem}
 \label{sec:dao_problem}
 
-Suppose we register a new Scout Vessel against a Command Carrier (SCN-07). Somewhere we must \texttt{INSERT} a row, count how many vessels already sit on that carrier, and later \texttt{SELECT} by id. If that SQL lives inside the use-case method, every schema tweak and every driver quirk touches business code. Swapping PostgreSQL for another store---or substituting an in-memory fake in a unit test---means editing the same methods that enforce capacity rules.
+Suppose we register a new Scout Vessel against a Command Carrier (SCN-07). Somewhere we must \texttt{INSERT} a row, count how many vessels already sit on that carrier (INV-03), and later \texttt{SELECT} by id. If that SQL lives inside the use-case method, persistence and capacity policy share one file---and several kinds of pain follow quickly:
 
-We want the opposite: business code asks for persistence in domain-shaped terms; only one place knows how tables and connections work.
+\begin{itemize}
+    \item Schema changes ripple into business code: rename a column, and the capacity rule class is suddenly a JDBC edit.
+    \item Driver details leak outward: \texttt{SQLException}, connection strings, and \texttt{ResultSet} mapping show up next to domain checks.
+    \item The same use case becomes hard to unit-test without a live database, because the policy and the SQL cannot be separated.
+    \item Swapping PostgreSQL for another store---or substituting an in-memory fake---means rewriting the methods that enforce capacity, and
+    \item the same SQL and mapping often get copied into the next use case that needs Scout Vessels, so fixes and tweaks multiply.
+\end{itemize}
+
+We want the opposite: business code asks for persistence in entity-shaped terms; only one place knows how tables and connections work.
 
 \section{The Pattern}
 \label{sec:dao_pattern}

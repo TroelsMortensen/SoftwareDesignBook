@@ -41,6 +41,7 @@ Do not paste these rules into chats wholesale. Open the file that matches the jo
 | Chapter voice and prose | `authoring/ProseStyle.md` |
 | Code listing shape and Java style | `authoring/CodeFormattingRules.md` |
 | TikZ color / diagram palette | `authoring/DiagramColors.md` |
+| Package / folder trees (`\dirtree`) | `authoring/PackageDiagramSkill.md` |
 
 **Prose gold standard:** match the tone of `parts/architectural-styles/hexagonal/hexagonal.tex`.
 
@@ -100,4 +101,5 @@ New chat: @authoring/Workspace.md + short task
 + ProseStyle.md when drafting/rewriting chapter prose
 + CodeFormattingRules.md when writing listings
 + DiagramColors.md when authoring TikZ
++ PackageDiagramSkill.md when creating package / folder trees
 ```
