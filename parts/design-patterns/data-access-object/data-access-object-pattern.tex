@@ -1,9 +1,11 @@
 \chapter{Data Access Object}
 \label{ch:data_access_object}
 
-Abyssal Watch stores Scout Vessels, Command Carriers, Breaches, Kaijus, and more in a relational database. Without a clear place for that work, SQL strings, connection handling, and row mapping tend to leak into services (business logic layer), or worse, into controllers (presentation layer). The \textbf{Data Access Object} (DAO) pattern gathers persistence operations behind an abstract interface so callers work with entities and method names, not with JDBC details. This introduces a loose coupling between persistence logic and the classes using it.\autocite{wikipediaDao,oracleDao}
+Abyssal Watch needs to persist Scout Vessels, Command Carriers, Breaches, Kaijus, and more in a relational database. Without a clear place for that work, SQL strings, connection handling, and row mapping tend to leak into services (business logic layer), or worse, into controllers (presentation layer). The \textbf{Data Access Object} (DAO) pattern gathers persistence operations behind an abstract interface so callers work with entities and method names, not with JDBC details. This introduces a loose coupling between persistence logic and the classes using it.\autocite{wikipediaDao,oracleDao}
 
 This chapter stays with the pattern itself. Architectural chapters show where DAOs sit in a full stack; here we look at the interface, one JDBC sketch, and the design choices that keep showing up once you put real SQL behind that boundary.
+
+The first half of the chapter builds the basic pattern, up to and including how a DAO translates exceptions. That is the part you need. The later sections explore variations you will meet once real queries appear: richer finders, associations between tables, and other ways to handle a lookup that finds nothing.
 
 \section{The Problem}
 \label{sec:dao_problem}
@@ -45,7 +47,7 @@ public class ScoutVessel
 \label{lst:dao-scout-vessel-entity}
 \end{minipage}
 
-Notice \texttt{carrierId}: a foreign key to a Command Carrier, stored as a scalar on the vessel row. For one-to-many relationships you will also see two valid shapes: the child carries an FK to the parent (closest to the child table), or the parent holds a \texttt{List} of child foreign keys. Both can work; choosing and syncing them carefully belongs with data-model design, not with the DAO mechanics below.
+Notice \texttt{carrierId}: a foreign key to a Command Carrier, stored as a scalar on the vessel row. For one-to-many relationships you will also see two valid shapes: the child carries an FK to the parent (closest to the child table), or the parent holds a \texttt{List} of child foreign keys. Both can work; choosing and syncing them carefully belongs with data-model design, not with the DAO mechanics below. We return to what this means for a DAO in Section~\ref{sec:dao_associations}.
 
 \section{The Pattern}
 \label{sec:dao_pattern}
@@ -74,7 +76,7 @@ The pattern assumes you have the database in place, and you will then create an 
     \item \textbf{D}\texttt{elete}: remove a row from the database.
 \end{itemize}
 
-And so five methods are generally available on each DAO interface. Articles disagree on the names, you may see \texttt{find}, \texttt{get}/\texttt{getAll}, \texttt{read}, or \texttt{create}, \texttt{add}, or a single \texttt{save} that both inserts or updates.\autocite{baeldungDao} None of that is wrong; but inconsistent names inside one codebase are.
+Four verbs, but usually five methods on each DAO interface. Read tends to split in two: one method that finds a single row by its primary key, and one that finds many rows matching some criteria. Articles disagree on the names, you may see \texttt{find}, \texttt{get}/\texttt{getAll}, \texttt{read}, or \texttt{create}, \texttt{add}, or a single \texttt{save} that either inserts or updates.\autocite{baeldungDao} None of that is wrong; but inconsistent names inside one codebase are.
 
 In this book we land on a small vocabulary aligned with the three-layered examples:
 
@@ -83,12 +85,12 @@ In this book we land on a small vocabulary aligned with the three-layered exampl
     \item \texttt{create} for inserting a new row,
     \item \texttt{update} for changing an existing row,
     \item \texttt{deleteById} for removal by primary key, and
-    \item occasional aggregates such as \texttt{countByCarrierId}. These are "custom" methods for specific DAOs, and not part of the CRUD operations.
+    \item occasional aggregates such as \texttt{countByCarrierId}. These are ``custom'' methods for specific DAOs, and not part of the CRUD operations.
 \end{itemize}
 
 We deliberately avoid a combined \texttt{save}. Insert and update are different intents. Some APIs offer \textit{upsert} (insert-or-update in one call). That can be convenient, but it can hide bugs: you meant to update, the id was missing or wrong, and the store quietly inserted a new row instead. Prefer explicit \texttt{create} and \texttt{update} unless you have a clear upsert story.
 
-With the methods somewhat in place, let's define the general DAO interface, see figure \ref{fig:dao_interface}. I have used the generic type parameter \texttt{T} to represent the entity type. The \texttt{ID} type is the primary key type of the entity, which could be \texttt{String}, \texttt{Integer}, \texttt{UUID}, or any other type that uniquely identifies the entity.
+With the methods somewhat in place, let's sketch the general DAO interface, see Figure~\ref{fig:dao_interface}. Read it as a template, not as code. \texttt{Entity} is a placeholder for the entity type of one table, such as \texttt{ScoutVessel}. \texttt{EntityId} is a placeholder for that entity's primary key type, which could be \texttt{String}, \texttt{Integer}, \texttt{UUID}, or any other type that uniquely identifies the entity. Each real DAO fills in its own types, as we will see in Section~\ref{sec:dao_applying}.
 
 \begin{figure}[htbp]
     \centering
@@ -100,7 +102,7 @@ With the methods somewhat in place, let's define the general DAO interface, see 
             draw,
             thick,
             fill=white,
-            text width=6cm,
+            text width=7.6cm,
             inner sep=7pt,
             font=\sffamily\small
         }
@@ -109,11 +111,11 @@ With the methods somewhat in place, let's define the general DAO interface, see 
     \node[umlinterface] (repo) {
         {\centering\textbf{<<interface>>}\par\textbf{DAO}\par}
         \nodepart{second}
-        \textit{+ findById(id : ID) : T}\\
-        \textit{+ findBy(criteria : Criteria) : List<T>}\\
-        \textit{+ create(entity : T) : ID}\\
-        \textit{+ update(entity : T) : void}\\
-        \textit{+ deleteById(id : ID) : void}
+        \textit{+ findById(id : EntityId) : Entity}\\
+        \textit{+ findBy(criteria : Criteria) : List<Entity>}\\
+        \textit{+ create(entity : Entity) : EntityId}\\
+        \textit{+ update(entity : Entity) : void}\\
+        \textit{+ deleteById(id : EntityId) : void}
     };
     
     \end{tikzpicture}
@@ -121,7 +123,7 @@ With the methods somewhat in place, let's define the general DAO interface, see 
     \label{fig:dao_interface}
 \end{figure}
 
-We can then add an implementation of the interface, see figure \ref{fig:dao_implementation}.
+We can then add an implementation of the interface, see Figure~\ref{fig:dao_implementation}.
 
 \begin{figure}[htbp]
     \centering
@@ -133,7 +135,7 @@ We can then add an implementation of the interface, see figure \ref{fig:dao_impl
             draw,
             thick,
             fill=white,
-            text width=6cm,
+            text width=7.6cm,
             inner sep=7pt,
             font=\sffamily\small
         },
@@ -159,11 +161,11 @@ We can then add an implementation of the interface, see figure \ref{fig:dao_impl
     \node[umlinterface] (dao) {
         {\centering\textbf{<<interface>>}\par\textbf{DAO}\par}
         \nodepart{second}
-        \textit{+ findById(id : ID) : T}\\
-        \textit{+ findBy(criteria : Criteria) : List<T>}\\
-        \textit{+ create(entity : T) : ID}\\
-        \textit{+ update(entity : T) : void}\\
-        \textit{+ deleteById(id : ID) : void}
+        \textit{+ findById(id : EntityId) : Entity}\\
+        \textit{+ findBy(criteria : Criteria) : List<Entity>}\\
+        \textit{+ create(entity : Entity) : EntityId}\\
+        \textit{+ update(entity : Entity) : void}\\
+        \textit{+ deleteById(id : EntityId) : void}
     };
 
     \node[umlclass, below=1.25cm of dao] (daoimpl) {
@@ -181,12 +183,13 @@ We can then add an implementation of the interface, see figure \ref{fig:dao_impl
     \label{fig:dao_implementation}
 \end{figure}
 
-The pattern is essentially done, now, with figure \ref{fig:dao_implementation} showing the implementation class. You just duplicate this for each table you need to persist. In the final version, figure \ref{fig:dao_service}, I also show service classes that use one or more DAOs to achieve a specific use case.
+The pattern is essentially done, now, with Figure~\ref{fig:dao_implementation} showing the implementation class. You just duplicate this for each table you need to persist. In the final version, Figure~\ref{fig:dao_service}, I also show service classes that use one or more DAOs to achieve a specific use case. \texttt{EntityA} and \texttt{EntityB} stand in for two different tables, each with its own DAO.
 
-The concrete JDBC classes adapt the database API to the interfaces the service prefers---the same idea as the Adapter pattern (Chapter~\ref{ch:adapter_pattern}), aimed at data access.\autocite{mediumDao} 
+The concrete JDBC classes adapt the database API to the interfaces the service prefers---the same idea as the Adapter pattern (Chapter~\ref{ch:adapter_pattern}\todoinref{Adapter pattern chapter}), aimed at data access.\autocite{mediumDao} 
 
 \begin{figure}[htbp]
     \centering
+    \resizebox{\textwidth}{!}{%
     \begin{tikzpicture}[
         umlinterface/.style={
             rectangle split,
@@ -195,7 +198,7 @@ The concrete JDBC classes adapt the database API to the interfaces the service p
             draw,
             thick,
             fill=white,
-            text width=6cm,
+            text width=7.6cm,
             inner sep=7pt,
             font=\sffamily\small
         },
@@ -250,15 +253,15 @@ The concrete JDBC classes adapt the database API to the interfaces the service p
         }
     ]
 
-    % First DAO interface and implementation (generic type T1, ID1)
+    % First DAO interface and implementation (placeholder EntityA)
     \node[umlinterface] (dao1) {
         {\centering\textbf{<<interface>>}\par\textbf{DAO1}\par}
         \nodepart{second}
-        \textit{+ findById(id : ID1) : T1}\\
-        \textit{+ findBy(criteria : Criteria) : List<T1>}\\
-        \textit{+ create(entity : T1) : ID1}\\
-        \textit{+ update(entity : T1) : void}\\
-        \textit{+ deleteById(id : ID1) : void}
+        \textit{+ findById(id : IdA) : EntityA}\\
+        \textit{+ findBy(criteria : Criteria) : List<EntityA>}\\
+        \textit{+ create(entity : EntityA) : IdA}\\
+        \textit{+ update(entity : EntityA) : void}\\
+        \textit{+ deleteById(id : IdA) : void}
     };
 
     \node[umlclass, below=1.25cm of dao1] (dao1impl) {
@@ -271,15 +274,15 @@ The concrete JDBC classes adapt the database API to the interfaces the service p
 
     \draw[implements] (dao1impl.north) -- (dao1.south);
 
-    % Second DAO interface and implementation (generic type T2, ID2)
-    \node[umlinterface, right=2cm of dao1] (dao2) {
+    % Second DAO interface and implementation (placeholder EntityB)
+    \node[umlinterface, right=1.2cm of dao1] (dao2) {
         {\centering\textbf{<<interface>>}\par\textbf{DAO2}\par}
         \nodepart{second}
-        \textit{+ findById(id : ID2) : T2}\\
-        \textit{+ findBy(criteria : Criteria) : List<T2>}\\
-        \textit{+ create(entity : T2) : ID2}\\
-        \textit{+ update(entity : T2) : void}\\
-        \textit{+ deleteById(id : ID2) : void}
+        \textit{+ findById(id : IdB) : EntityB}\\
+        \textit{+ findBy(criteria : Criteria) : List<EntityB>}\\
+        \textit{+ create(entity : EntityB) : IdB}\\
+        \textit{+ update(entity : EntityB) : void}\\
+        \textit{+ deleteById(id : IdB) : void}
     };
 
     \node[umlclass, below=1.25cm of dao2] (dao2impl) {
@@ -321,9 +324,10 @@ The concrete JDBC classes adapt the database API to the interfaces the service p
     \draw[associates] (service1.south east) -- (dao2.north west);
     \draw[associates] (service2.south) -- (dao2.north);
 
-    \end{tikzpicture}
+    \end{tikzpicture}%
+    }
 
-    \caption{Two generic DAO interfaces with implementations and two service classes that use one or more DAOs to achieve a specific use case.}
+    \caption{Two DAO interfaces (placeholder entity types) with implementations and two service classes that use one or more DAOs to achieve a specific use case.}
     \label{fig:dao_service}
 \end{figure}
 
@@ -343,7 +347,9 @@ Now that we have the general structure of the DAO pattern, let's apply it to Aby
 \subsection{The DAO Interface}
 \label{sec:dao_interface}
 
-SCN-07 needs more than blind CRUD. We must look vessels up, insert them, and count how many already sit on a carrier. So the interface is specific to Scout Vessels---not a generic \texttt{Dao<T>}---and it already includes that capacity-oriented query.
+SCN-07 needs more than blind CRUD. We must look vessels up, insert them, and count how many already sit on a carrier. So the interface is specific to Scout Vessels, and it already includes that capacity-oriented query.
+
+You may wonder why we do not write one shared interface, with the entity and id types filled in per table. Java allows it, but I prefer one explicit interface per table. An explicit \texttt{ScoutVesselDao} states exactly which operations exist for Scout Vessels and with which id type. It can also grow methods only Scout Vessels need, like the count below, or leave out operations a table should not offer, such as deleting rows that must be kept for history.
 
 \needspace{22\baselineskip}
 \vspace{0.75\baselineskip}
@@ -369,15 +375,18 @@ public interface ScoutVesselDao
 \label{lst:dao-scout-vessel-dao}
 \end{minipage}
 
+The listing leaves out the finders that return several vessels, such as \texttt{findByCarrierId}. They appear in the class diagram in the next subsection, and Section~\ref{sec:dao_find_many} discusses them properly.
+
 A few contracts sit behind those signatures, and they matter more than the method names.
 
 \texttt{create} returns the generated id. Callers usually need that key more than a full round-trip copy of the row. Here we assume the database assigns the id. If you generate ids elsewhere---for example a UUID in the application before insert---the interface changes: \texttt{create} may return \texttt{void}, because the caller already holds the id.
 
-\texttt{update} and \texttt{deleteById} return \texttt{void}. If no row matches, they \textbf{throw}. Silent success is dangerous: the caller believes data changed (or disappeared) when the database did nothing. Failing loud forces the mistake into the open. The same rule applies to both operations.
+\texttt{update} and \texttt{deleteById} return \texttt{void}. If no row matches, they \textbf{throw} an exception, the \texttt{EntityNotFoundException}. Silent success is dangerous: the caller believes data changed (or disappeared) when the database did nothing. Failing loud forces the mistake into the open. The same rule applies to both operations.
 
-\texttt{findById} returns the entity, or \textbf{throws} if no row matches---the same fail-loud idea as \texttt{update} and \texttt{deleteById}. Other ways to signal a miss (including \texttt{Optional}) come later in Section~\ref{sec:dao_miss_on_find}.
+\texttt{findById} returns the entity, or throws \texttt{EntityNotFoundException} if no row matches---the same fail-loud idea as \texttt{update} and \texttt{deleteById}. What we do \textit{not} do is return \texttt{null}. A \texttt{null} looks like a perfectly normal return value, nothing in the signature warns the caller, and the mistake surfaces later as a \texttt{NullPointerException}, far away from the lookup that caused it. Section~\ref{sec:dao_exceptions} introduces the exception types, and Section~\ref{sec:dao_miss_on_find} shows another valid way to signal a miss.
 
 \subsection{The design}
+\label{sec:dao_design}
 
 Figure~\ref{fig:dao_abyssal_structure} is the same shape as Figure~\ref{fig:dao_service}, renamed for SCN-07: one service that registers a Scout Vessel, two table-oriented DAOs, JDBC implementations, and empty entity types for the rows those interfaces move.
 
@@ -562,11 +571,13 @@ Figure~\ref{fig:dao_abyssal_structure} is the same shape as Figure~\ref{fig:dao_
     \label{fig:dao_abyssal_structure}
 \end{figure}
 
-On the \texttt{CommandCarrierDao} interface, in figure \ref{fig:dao_abyssal_structure}, I have added the \texttt{findById}, \texttt{create}, \texttt{update}, and \texttt{deleteById} methods. There may be more, and not all are used by the example use case. I include them for a more complete DAO structure. 
+On the \texttt{CommandCarrierDao} interface, in Figure~\ref{fig:dao_abyssal_structure}, I have added the \texttt{findById}, \texttt{create}, \texttt{update}, and \texttt{deleteById} methods. There may be more, and not all are used by the example use case. I include them for a more complete DAO structure. 
 
-On the \texttt{ScoutVesselDao} interface, you will notice several \texttt{findBy} methods, depending on what criteria to search by. Alternatively, a single \texttt{findBy} method with a \texttt{Criteria} object could be used. The \texttt{Criteria} object is a simple class that contains the criteria to search by. It could be several \texttt{String}-fields, a \texttt{Map}, or any other type that contains the criteria. The latter approach is perhaps more flexible, but potentially harder to maintain, as each new way to search would require updates to the same \texttt{findBy}-method. 
+On the \texttt{ScoutVesselDao} interface, you will notice several \texttt{findBy} methods, one for each way we want to search. Alternatively, a single \texttt{findBy} method could take a \texttt{Criteria} object: a simple class holding the values to search by. It could be several \texttt{String}-fields, a \texttt{Map}, or any other type that carries the criteria.
 
-You may also notice a \texttt{ScoutVesselDao::countByCarrierId()} method. This is a capacity-oriented query, and it is used to count the number of vessels on a carrier. It is not a standard CRUD method, but it is valid to add to the DAO interface. The drawback is a potential explosion of specific query methods, each of which are used only in one place.
+Both styles have a cost when a new kind of search shows up. With named finders, we add a method to the interface and its implementation. The interface grows, but each method is easy to find, easy to read, and the compiler checks its parameters. With a \texttt{Criteria} object, the interface stays small, but the complexity moves inside the single \texttt{findBy}: it must build different SQL depending on which criteria are filled in. And a caller can no longer tell from the signature which combinations are actually supported. I start with named finders, and only reach for a criteria object when the number of combinations becomes unmanageable.
+
+You may also notice a \texttt{ScoutVesselDao::countByCarrierId()} method. This is a capacity-oriented query, and it is used to count the number of vessels on a carrier. It is not a standard CRUD method, but it is valid to add to the DAO interface. The drawback is a potential explosion of specific query methods, each of which is used only in one place.
 Alternatively, such query methods could be defined in separate interfaces. This is a particular problem with many different solutions.
 
 \subsection{A JDBC Implementation Sketch}
@@ -588,9 +599,7 @@ public class JdbcScoutVesselDao implements ScoutVesselDao
 \label{lst:dao-jdbc-shell}
 \end{minipage}
 
-The interesting path is \texttt{findById}. We run a parameterised query, map a row when one exists, throw if none matches, and translate driver failures into something the rest of the application can catch without importing JDBC types. We want to hide the details behind the DAO interfaces, and specific SQL-exceptions are such details. These should not leak out of the persistence layer. Should you later swap data store to something else, like flat files, SQL-exceptions are no longer thrown, but perhaps instead file-not-found exceptions are thrown. If another layer was previously catching SQL-exceptions, it will now catch file-not-found exceptions instead. That means a change to one layer cascades to other layers, and that is not idea.
-
-The other interface methods follow the same shape; I omit them here. Code snippet \ref{lst:dao-jdbc-find-by-id} shows the \texttt{findById} method.
+We start with the read path, \texttt{findById}. We run a parameterised query, map a row when one exists, and throw \texttt{EntityNotFoundException} if none matches. Driver failures arrive as \texttt{SQLException}; we translate them into a \texttt{DataAccessException}, so the rest of the application can catch them without importing JDBC types. Section~\ref{sec:dao_exceptions} explains both exception types and why this translation matters. Code snippet~\ref{lst:dao-jdbc-find-by-id} shows the method.
 
 \needspace{28\baselineskip}
 \vspace{0.75\baselineskip}
@@ -622,7 +631,7 @@ public ScoutVessel findById(
         {
             if (!rows.next())
             {
-                throw new DataAccessException(
+                throw new EntityNotFoundException(
                     "Scout vessel not found: "
                         + vesselId
                 );
@@ -643,7 +652,123 @@ public ScoutVessel findById(
 \label{lst:dao-jdbc-find-by-id}
 \end{minipage}
 
-Notice the hygiene that belongs in every JDBC DAO: \texttt{PreparedStatement} with bound parameters (never concatenate untrusted values into SQL), and try-with-resources so statements and result sets close cleanly.
+Notice the hygiene that belongs in every JDBC DAO: \texttt{PreparedStatement} with bound parameters (never concatenate untrusted values into SQL), and try-with-resources so statements and result sets close cleanly. Also notice that \texttt{EntityNotFoundException} is thrown inside the \texttt{try}, but the \texttt{catch} only handles \texttt{SQLException}. The not-found exception passes straight through to the caller, untouched.
+
+Next, the write path. \texttt{create} inserts a row and returns the id the database generated for it. JDBC hands that id back if we ask for it when preparing the statement. We do that by passing the flag \texttt{RETURN\_GENERATED\_KEYS}, a constant on the \texttt{Statement} interface. We then read it from a small result set of generated keys (Code snippet~\ref{lst:dao-jdbc-create}).
+
+\needspace{44\baselineskip}
+\vspace{0.75\baselineskip}
+\noindent
+\begin{minipage}{\textwidth}
+\begin{ridercode}{Java}
+@Override
+public String create(ScoutVessel vessel)
+{
+    String sql =
+        "INSERT INTO scout_vessel "
+            + "(type, model, max_depth_rating, "
+            + "carrier_id) VALUES (?, ?, ?, ?)";
+
+    try (
+        Connection connection = getConnection();
+        PreparedStatement statement =
+            connection.prepareStatement(
+                sql,
+                Statement.RETURN_GENERATED_KEYS
+            )
+    )
+    {
+        statement.setString(1, vessel.getType());
+        statement.setString(2, vessel.getModel());
+        statement.setDouble(
+            3,
+            vessel.getMaxDepthRating()
+        );
+        statement.setString(
+            4,
+            vessel.getCarrierId()
+        );
+        statement.executeUpdate();
+
+        try (
+            ResultSet keys =
+                statement.getGeneratedKeys()
+        )
+        {
+            keys.next();
+            return keys.getString(1);
+        }
+    }
+    catch (SQLException ex)
+    {
+        throw new DataAccessException(
+            "Failed to create scout vessel",
+            ex
+        );
+    }
+}
+\end{ridercode}
+\captionof{codesnippet}{\texttt{JdbcScoutVesselDao.create} insert and generated id}
+\label{lst:dao-jdbc-create}
+\end{minipage}
+
+\texttt{update} is where the fail-loud contract becomes visible in code. \texttt{executeUpdate} returns the number of rows the statement changed. If that number is zero, no row had the given id, and we throw instead of pretending all went well (Code snippet~\ref{lst:dao-jdbc-update}). \texttt{deleteById} follows exactly the same shape with a \texttt{DELETE} statement, so I leave it out.
+
+\needspace{44\baselineskip}
+\vspace{0.75\baselineskip}
+\noindent
+\begin{minipage}{\textwidth}
+\begin{ridercode}{Java}
+@Override
+public void update(ScoutVessel vessel)
+{
+    String sql =
+        "UPDATE scout_vessel SET type = ?, "
+            + "model = ?, max_depth_rating = ?, "
+            + "carrier_id = ? WHERE id = ?";
+
+    try (
+        Connection connection = getConnection();
+        PreparedStatement statement =
+            connection.prepareStatement(sql)
+    )
+    {
+        statement.setString(1, vessel.getType());
+        statement.setString(2, vessel.getModel());
+        statement.setDouble(
+            3,
+            vessel.getMaxDepthRating()
+        );
+        statement.setString(
+            4,
+            vessel.getCarrierId()
+        );
+        statement.setString(5, vessel.getId());
+
+        int changed = statement.executeUpdate();
+        if (changed == 0)
+        {
+            throw new EntityNotFoundException(
+                "Scout vessel not found: "
+                    + vessel.getId()
+            );
+        }
+    }
+    catch (SQLException ex)
+    {
+        throw new DataAccessException(
+            "Failed to update scout vessel "
+                + vessel.getId(),
+            ex
+        );
+    }
+}
+\end{ridercode}
+\captionof{codesnippet}{\texttt{JdbcScoutVesselDao.update} with a row-count check}
+\label{lst:dao-jdbc-update}
+\end{minipage}
+
+You will notice how much \texttt{create} and \texttt{update} have in common: the same four columns bound in the same way. In a real DAO, I would move that binding into a small private helper, just as \texttt{mapRow} below handles the reading direction.
 
 Two helper methods finish the sketch. Connection acquisition is left with an empty body on purpose---enough to show the seam, without pretending we have solved shared connections yet (Code snippet~\ref{lst:dao-jdbc-get-connection}). We could just create a new connection, or we might get one from a connection pool. Row mapping stays in its own helper so the column-to-field work has one obvious home (Code snippet~\ref{lst:dao-jdbc-map-row}).
 
@@ -689,12 +814,51 @@ private ScoutVessel mapRow(ResultSet rows)
 \label{lst:dao-jdbc-map-row}
 \end{minipage}
 
- Together, Code snippets~\ref{lst:dao-jdbc-shell}--\ref{lst:dao-jdbc-map-row} are the full sketch. Each method here obtains its own connection. That keeps the example small. When one use case must call several DAOs inside a single transaction, sharing one connection becomes the interesting problem---and that is what Unit of Work addresses in Chapter~\ref{ch:unit_of_work}.
+Everything JDBC-specific now lives in one class: the SQL text, the connection handling, the column names, and the translation of driver exceptions. Together, Code snippets~\ref{lst:dao-jdbc-shell}--\ref{lst:dao-jdbc-map-row} are the full sketch. Notice one simplification: each method obtains its own connection. That keeps the example small, and it has a consequence we will meet in a moment.
+
+\subsection{Calling the DAO}
+\label{sec:dao_calling}
+
+What does all this buy the caller? Let's look at the heart of SCN-07, the \texttt{add} method in the \texttt{ScoutVesselService} (Code snippet~\ref{lst:dao-service-add}). The service receives both DAO interfaces through its constructor, which I omit here. The full class, including input validation, is shown in the three-layered chapter (Section~\ref{sec:three_layered_scout_service}).
+
+\needspace{20\baselineskip}
+\vspace{0.75\baselineskip}
+\noindent
+\begin{minipage}{\textwidth}
+\begin{ridercode}{Java}
+public String add(ScoutVessel vessel)
+{
+    CommandCarrier carrier =
+        carrierDao.findById(vessel.getCarrierId());
+
+    int assigned =
+        vesselDao.countByCarrierId(
+            vessel.getCarrierId()
+        );
+    if (assigned >= carrier.getDeploymentCapacity())
+    {
+        throw new CarrierAtCapacityException(
+            carrier.getId()
+        );
+    }
+
+    return vesselDao.create(vessel);
+}
+\end{ridercode}
+\captionof{codesnippet}{\texttt{ScoutVesselService.add} using two DAOs}
+\label{lst:dao-service-add}
+\end{minipage}
+
+Notice what is \textit{not} there. No SQL, no connections, no \texttt{ResultSet}. The method reads like the rule it enforces: load the carrier, count its vessels, refuse when full (INV-03), otherwise create. Also notice there is no \texttt{try}/\texttt{catch}. If the carrier does not exist, \texttt{findById} throws \texttt{EntityNotFoundException}; if the database is down, a \texttt{DataAccessException} appears. The service lets both pass, and a layer further up decides what the user gets to see.
+
+There is a catch, though. Each DAO call is correct on its own, but the use case is not safe yet. Imagine a carrier with one free slot, and two operators registering a vessel at the same moment. Both requests count the vessels, both see one free slot, and both insert. The carrier now holds more vessels than its capacity, and INV-03 is broken---without a single faulty DAO method. The problem lives \textit{between} the calls: they run on separate connections, so nothing ties the count and the insert together.
+
+Fixing that means running several DAO calls inside one transaction, on a shared connection---usually with a lock on the carrier row, so the second request waits until the first is done. That is a problem for the caller to coordinate, not for a single DAO to solve, and it is exactly what Unit of Work addresses in Chapter~\ref{ch:unit_of_work}.
 
 \section{Translating Exceptions}
 \label{sec:dao_exceptions}
 
-JDBC signals failure with \texttt{SQLException}. If services or controllers catch that type, they couple to a relational driver. Swap the store, and catch clauses elsewhere break.\autocite{oracleDao} We are essentially \textit{leaking} details out of the persistence layer into the rest of the application.
+JDBC signals failure with \texttt{SQLException}. If services or controllers catch that type, they couple to a relational driver. Swap the store, and catch clauses elsewhere break.\autocite{oracleDao} Say we later store Scout Vessels in flat files instead. The \texttt{SQLException}s are gone, and file-related exceptions take their place. Every layer that caught the old type must now be changed to catch the new one. A change in one layer cascades into the others. We are essentially \textit{leaking} details out of the persistence layer into the rest of the application.
 
 So the DAO catches store-specific exceptions and rethrows a stable type the rest of the application can depend on. That's the \texttt{DataAccessException} in Code snippet~\ref{lst:dao-data-access-exception}. Keep the original as the \textit{cause}; diagnostics are useless if you swallow them.
 
@@ -724,10 +888,33 @@ public class DataAccessException
 \label{lst:dao-data-access-exception}
 \end{minipage}
 
-``Row not found'' on \texttt{findById}, \texttt{update}, or \texttt{deleteById} can use the same \texttt{DataAccessException}, or a small subtype if you want callers to distinguish not-found from connectivity failures. A missing row on a lookup you expected to succeed is worth failing loud here; Section~\ref{sec:dao_miss_on_find} revisits softer alternatives.
+A missing row is a different kind of problem. Nothing is broken: the database answered, it just had no row with that id. Perhaps the user typed a wrong id, or another user deleted the vessel a moment ago. That is something to tell the user, while a failing database is a system error to log and investigate. So ``row not found'' on \texttt{findById}, \texttt{update}, or \texttt{deleteById} gets its own type, \texttt{EntityNotFoundException} (Code snippet~\ref{lst:dao-entity-not-found-exception}).
+
+\needspace{10\baselineskip}
+\vspace{0.75\baselineskip}
+\noindent
+\begin{minipage}{\textwidth}
+\begin{ridercode}{Java}
+public class EntityNotFoundException
+    extends RuntimeException
+{
+    public EntityNotFoundException(String message)
+    {
+        super(message);
+    }
+}
+\end{ridercode}
+\captionof{codesnippet}{\texttt{EntityNotFoundException} for a missing row}
+\label{lst:dao-entity-not-found-exception}
+\end{minipage}
+
+Notice that the two types are siblings: both extend \texttt{RuntimeException}, and neither extends the other. A caller that catches \texttt{EntityNotFoundException} to show a friendly message cannot accidentally swallow a database failure, and the other way round. We could make one a subclass of the other, to allow a single catch for ``anything from persistence''. I see no need for that here; two separate types keep the two situations clearly apart.
+
+One more rule completes the picture. Finders that return a \texttt{List}, such as \texttt{findByCarrierId}, do \textit{not} throw when nothing matches. They return an empty list. A carrier with no vessels on board is a perfectly normal answer, not an error.
 
 
 \section{Architecture perspective}
+\label{sec:dao_architecture}
 
 Where the types live depends on the architecture: a \texttt{persistence} package in a layered system, often \texttt{infrastructure} in hexagonal layouts. The pattern does not invent that home; it assumes persistence logic has somewhere to go. And that ``somewhere'' depends on your specific architecture of choice. 
 
@@ -749,10 +936,12 @@ Should I later need a different set of implementations, they would get their own
 .4 \fileicon\ ScoutVesselDao.java.
 .4 \fileicon\ CommandCarrierDao.java.
 .4 \fileicon\ KaijuDao.java.
+.4 \fileicon\ ScoutVesselKaijuDetectionDao.java.
 .4 \foldericon\ jdbc/.
 .5 \fileicon\ JdbcScoutVesselDao.java.
 .5 \fileicon\ JdbcCommandCarrierDao.java.
 .5 \fileicon\ JdbcKaijuDao.java.
+.5 \fileicon\ JdbcScoutVesselKaijuDetectionDao.java.
 .3 \foldericon\ exceptions/.
 .4 \fileicon\ DataAccessException.java.
 .4 \fileicon\ EntityNotFoundException.java.
@@ -762,15 +951,14 @@ Should I later need a different set of implementations, they would get their own
 \end{minipage}
 \end{center}
 
-The DAO pattern fits well with the layered architecture's database centric nature, and because the entities are closely tied to the database schema, we put them beside the DAO interfaces, in the \texttt{persistence} layer. Other architectures, such as hexagonal, will likely move the entities to a separate \texttt{domain} layer.
+The DAO pattern fits well with the layered architecture's database centric nature, and because the entities are closely tied to the database schema, we put them beside the DAO interfaces, in the \texttt{persistence} layer. Other architectures, such as hexagonal, will likely move the entities to a separate \texttt{domain} layer. The DAO itself also changes role there. The interface becomes an outbound port, owned by the core, and the JDBC class becomes a driven adapter that implements it (Chapter~\ref{ch:hexagonal}). Same idea, different home.
 
-
-
+That completes the basic pattern: an entity per table, an explicit interface, a JDBC implementation behind it, and stable exceptions at the boundary. With that, you can build the persistence side of most small systems. The remaining sections explore variations. They answer questions that appear once real queries arrive, and you can treat them as the next step rather than required ground.
 
 \section{Beyond Simple CRUD}
 \label{sec:dao_beyond_crud}
 
-Let me quickly remind you of the \texttt{ScoutVesselDao} interface,
+Let me quickly remind you of the \texttt{ScoutVesselDao} interface, see Figure~\ref{fig:scout_vessel_dao_interface}.
 
 \begin{figure}[htbp]
 \centering
@@ -807,12 +995,14 @@ Let me quickly remind you of the \texttt{ScoutVesselDao} interface,
 \label{fig:scout_vessel_dao_interface}
 \end{figure}
 
-\texttt{countByCarrierId} already shows the point: real systems need queries the basic four verbs do not name. One option is to add methods that express those questions on the interface; keep the SQL in the implementation. We could of course stick with the basic CRUD methods, but to figure out how many Scout Vessels are on a carrier, we would use the \texttt{findByCarrierAndType} method, which returns full ScoutVessel objects, just to count how many there are. This is inefficient.
+\texttt{countByCarrierId} already shows the point: real systems need queries the basic four verbs do not name. One option is to add methods that express those questions on the interface; keep the SQL in the implementation.
+
+We could of course stick with the basic CRUD methods. To find out how many Scout Vessels are on a carrier, we would call \texttt{findByCarrierId} and ask the returned list for its size. That works, but look at what actually happens: the database sends every matching row over the network, the DAO maps each row into a \texttt{ScoutVessel} object, and then we throw all of them away just to read one number. With \texttt{countByCarrierId}, the implementation runs \texttt{SELECT COUNT(*) FROM scout\_vessel WHERE carrier\_id = ?}. The database does the counting, and a single integer travels back. For a carrier with three vessels, the difference is small. For a query over thousands of rows, it is not.
 
 \subsection{Finding Many Rows}
 \label{sec:dao_find_many}
 
-Filtered lists show up quickly---vessels on a carrier, vessels of a given type, vessels currently on a mission, vessels needing maintainance, and so on. Two straightforward styles cover most early needs:
+Filtered lists show up quickly---vessels on a carrier, vessels of a given type, vessels currently on a mission, vessels needing maintenance, and so on. Two straightforward styles cover most early needs:
 
 \begin{itemize}
     \item \textbf{Named finders}, such as: 
@@ -845,7 +1035,9 @@ List<ScoutVessel> findByCarrierAndType(
 \label{lst:dao-filter-methods}
 \end{minipage}
 
-Named methods stay easy to read. They multiply quickly when combinations grow, i.e. find by two or more criteria. A multi-parameter method packs related filters into one call; unused criteria need a clear convention (\texttt{null} meaning ``ignore'', or a small filter object). If the parameter-list grows incomprehensible, consider using a Parameter Object, containing fields for the criteria.
+Whichever style we pick, remember the rule from Section~\ref{sec:dao_exceptions}: a finder that matches nothing returns an empty list.
+
+Named methods stay easy to read. They multiply quickly when combinations grow, e.g. find by two or more criteria. A multi-parameter method packs related filters into one call; unused criteria need a clear convention (\texttt{null} meaning ``ignore'', or a small filter object). If the parameter-list grows incomprehensible, consider using a Parameter Object, containing fields for the criteria.
 
 When composition gets serious, the Specification pattern is a better home for criteria than an ever-longer parameter list.\todoinref{Specification pattern chapter} This is a more complex pattern, but allows for defining more complex searches.
 
@@ -854,14 +1046,48 @@ When composition gets serious, the Specification pattern is a better home for cr
 \section{Associations and Join Tables}
 \label{sec:dao_associations}
 
-Many-to-many facts show up quickly in Abyssal Watch---for example which Scout Vessels contributed detections for a Kaiju. One Scout Vessel can detect multiple Kaijus, and a single Kaiju can be detected by multiple Scout Vessels, this creating a many-to-many relationship. The relational answer is often a join table. That raises an awkward question for DAO design. Three approaches sit on a spectrum.
+Many-to-many facts show up quickly in Abyssal Watch---for example which Scout Vessels contributed detections for a Kaiju. One Scout Vessel can detect multiple Kaijus, and a single Kaiju can be detected by multiple Scout Vessels, thus creating a many-to-many relationship. The relational answer is often a join table. That raises an awkward question for DAO design. Three approaches sit on a spectrum.
 
 \subsection{Join Table DAO}
 \label{sec:dao_join_table_dao}
 
 One honest option---and the strict per-table end of the spectrum---is a \textbf{join-table DAO}: an interface whose methods speak the link rows explicitly. 
 
-For example, the \texttt{ScoutVesselKaijuDetectionDao} interface might be responsible for handling this many-to-many relationship. You accept tighter coupling to the database layout, because join-tables are not necessarily present in non-relational data stores, but you keep each DAO close to one table (or one link table). That stays inside the classic DAO mindset.
+For example, the \texttt{ScoutVesselKaijuDetectionDao} interface might be responsible for handling this many-to-many relationship. Each row in the join table holds just two foreign keys: a vessel id and a Kaiju id. So the interface speaks in identifiers, not in objects (Code snippet~\ref{lst:dao-join-table-dao}).
+
+\needspace{24\baselineskip}
+\vspace{0.75\baselineskip}
+\noindent
+\begin{minipage}{\textwidth}
+\begin{ridercode}{Java}
+public interface ScoutVesselKaijuDetectionDao
+{
+    void createLink(
+        String vesselId,
+        String kaijuId
+    );
+
+    void deleteLink(
+        String vesselId,
+        String kaijuId
+    );
+
+    List<String> findKaijuIdsByVesselId(
+        String vesselId
+    );
+
+    List<String> findVesselIdsByKaijuId(
+        String kaijuId
+    );
+}
+\end{ridercode}
+\captionof{codesnippet}{\texttt{ScoutVesselKaijuDetectionDao} for a join table}
+\label{lst:dao-join-table-dao}
+\end{minipage}
+
+Notice that we keep the CRUD vocabulary, with \texttt{Link} appended so the intent is clear. Also notice what is missing: there is no \texttt{updateLink}. A link row has nothing to update besides its two keys, and changing a key means it is a different link. If a detection was recorded against the wrong vessel, we delete the old link and create a new one. That changes if the link carries data of its own, such as the time of the detection; then an update method earns its place again. The CRUD verbs bend to the table, not the other way round.
+
+You accept tighter coupling to the database layout, because join tables are not necessarily present in non-relational data stores, but you keep each DAO close to one table (or one link table). That stays inside the classic DAO mindset.
 
 \subsection{Explicit Foreign Key Lists}
 \label{sec:dao_fk_lists}
@@ -870,7 +1096,53 @@ In between sits a common compromise. A single foreign key is just another column
 
 We are still not loading associated objects. The carrier holds vessel \textit{identifiers}, not nested \texttt{ScoutVessel} objects. Callers that need the vessels themselves make a separate find. 
 
-The point here is that the DAO method, which retrieves a \texttt{CommandCarrier}, might also be responsible for querying a second table, to build up that list of Scout Vessel identifiers, and then set than list on the previously retrieved \texttt{CommandCarrier} object.
+The point here is that the DAO method, which retrieves a \texttt{CommandCarrier}, might also be responsible for querying a second table, to build up that list of Scout Vessel identifiers, and then set that list on the previously retrieved \texttt{CommandCarrier} object.
+
+\subsubsection{The N+1 Trap}
+\label{sec:dao_n_plus_one}
+
+Now suppose a caller wants the actual Scout Vessels on board a carrier, not just their ids. With the list of ids in hand, the obvious code is a loop (Code snippet~\ref{lst:dao-n-plus-one-loop}).
+
+\needspace{12\baselineskip}
+\vspace{0.75\baselineskip}
+\noindent
+\begin{minipage}{\textwidth}
+\begin{ridercode}{Java}
+CommandCarrier carrier =
+    carrierDao.findById(carrierId);
+
+List<ScoutVessel> vessels = new ArrayList<>();
+for (String vesselId : carrier.getVesselIds())
+{
+    vessels.add(vesselDao.findById(vesselId));
+}
+\end{ridercode}
+\captionof{codesnippet}{Loading vessels one id at a time}
+\label{lst:dao-n-plus-one-loop}
+\end{minipage}
+
+It reads innocently, but count the round-trips. One query loads the carrier (two, if you count the query that fills \texttt{vesselIds}). Then every pass through the loop calls \texttt{findById}, and every call is a separate trip to the database. A carrier with 12 vessels costs 13 queries; with N vessels, N+1. This is known as the \textit{N+1 query problem}, and it is one of the most common performance problems in code that talks to a database. Nothing in the loop looks expensive. Each line is ordinary Java, and the cost hides behind the DAO interface.
+
+Compare this with the other design from Section~\ref{sec:dao_entity}, where each vessel holds a foreign key to its carrier. There, \texttt{findByCarrierId} gets all vessels on board in a single query. Notice also that filling \texttt{vesselIds} already required a query against the \texttt{scout\_vessel} table. If the caller really just wants the vessels, \texttt{findByCarrierId} skips the detour entirely.
+
+The list-of-ids design does not \textit{force} N+1, though. The problem is calling a DAO method in a loop, not the data shape. If we already hold a list of ids, we can ask for all of them at once (Code snippet~\ref{lst:dao-find-by-ids}).
+
+\needspace{8\baselineskip}
+\vspace{0.75\baselineskip}
+\noindent
+\begin{minipage}{\textwidth}
+\begin{ridercode}{Java}
+List<ScoutVessel> findByIds(
+    List<String> vesselIds
+);
+\end{ridercode}
+\captionof{codesnippet}{\texttt{ScoutVesselDao.findByIds} for a batch lookup}
+\label{lst:dao-find-by-ids}
+\end{minipage}
+
+The implementation runs one query with \texttt{WHERE id IN (?, ?, ?)}, with one placeholder per id. Whether the carrier has 3 vessels or 300, the loop disappears and the number of round-trips stays fixed. Be aware that databases limit how many values an \texttt{IN} list may hold, so very long lists may need to be split into a few batches. That is still far better than one query per id.
+
+The general lesson reaches beyond this example: a DAO call is not free. When you see a DAO method called inside a loop, stop and ask whether one query could answer the whole question.
 
 \subsection{Aggregate Repository}
 \label{sec:dao_aggregate_repository}
@@ -882,17 +1154,19 @@ What I avoid here is pretending a row DAO is also a silent object-graph loader. 
 \section{When a Find Misses}
 \label{sec:dao_miss_on_find}
 
-\texttt{findById} may not find a row. You pass in an id, but no row in the database matches that id. Three common possibilities compete:
+\texttt{findById} may not find a row. You pass in an id, but no row in the database matches that id. So far, we have handled that by throwing an \texttt{EntityNotFoundException}. Let's step back and compare the three common ways to signal a miss:
 
 \begin{enumerate}
-    \item You return \textbf{null}: legal in Java (and other languages), easy to forget, often surfaces later as a \texttt{NullPointerException}. The method signature is not clear that a \texttt{null} may be returned.
-    \item \textbf{Throw} an EntityNotFoundException: This let's you quickly return to the caller and inform the user that the entity was not found. If you need to handle the issue elsewhere, you quickly drown in try-catch blocks. Similarly, it may not be clear from the method signature that an EntityNotFoundException may be thrown.
-    \item \textbf{\texttt{Optional}} --- absence is part of the type; the caller then chooses \texttt{orElseThrow}, a default, or another path, and can handle the problem as needed. The return type of the method is clear that an Optional may be returned: \texttt{Optional<ScoutVessel> findById(String id)}.
+    \item \textbf{Return \texttt{null}}: legal in Java (and other languages), easy to forget, often surfaces later as a \texttt{NullPointerException}. The method signature does not tell the caller that a \texttt{null} may be returned. This is the option to avoid.
+    \item \textbf{Throw} an \texttt{EntityNotFoundException}: the approach we have used in this chapter. The miss cannot be ignored, and the exception carries the caller straight back to a place that can inform the user. The downside: if you want to handle the miss right where the lookup happens, you end up wrapping calls in \texttt{try}/\texttt{catch} blocks. And the signature still does not show that the exception may be thrown.
+    \item \textbf{Return an \texttt{Optional}}: absence becomes part of the type:
+    \par\smallskip\noindent\texttt{Optional<ScoutVessel> findById(String id)}
+    \par\smallskip\noindent The signature itself now says ``there may be no vessel'', and the caller chooses what to do: throw with \texttt{orElseThrow}, fall back to a default value, or take another path.
 \end{enumerate}
 
-I prefer \texttt{Optional} for ordinary DAO lookups. It makes the miss explicit without turning ``not found'' into an exceptional control flow. The Option pattern is discussed further in Chapter~\ref{ch:option_pattern}.
+Both throwing and \texttt{Optional} are valid choices; returning \texttt{null} is not. \texttt{Optional} is another option worth knowing, because it makes the miss explicit without turning ``not found'' into exceptional control flow. The three-layered chapter uses it for exactly that reason (Section~\ref{sec:three_layered_scout_service}), and the Option pattern is discussed further in Chapter~\ref{ch:option_pattern}. Pick one style per codebase, so callers know what to expect.
 
-Remember the split: empty optional means no row; \texttt{DataAccessException} means the store failed. Mixing those two confuses every caller.
+If you do use \texttt{Optional}, keep the split from Section~\ref{sec:dao_exceptions}. An empty \texttt{Optional} replaces \texttt{EntityNotFoundException}: the database answered, but had no such row. It does not replace \texttt{DataAccessException}: if the store fails, the DAO still throws. An empty \texttt{Optional} that secretly means ``the database was down'' confuses every caller.
 
 \section{Benefits and Drawbacks}
 \label{sec:dao_benefits_drawbacks}
@@ -909,7 +1183,7 @@ Used well, DAOs buy you several things.\autocite{wikipediaDao}
 And then a few costs worth naming up front.\autocite{wikipediaDao}
 
 \begin{itemize}
-    \item \textbf{Hidden cost per call} --- a DAO method looks like ordinary Java, so it is easy to forget that each call may hit the database. Chatty sequences of finds are a common smell, meaning several DAO calls in sequence. Each call to the database is "expensive".
+    \item \textbf{Hidden cost per call} --- a DAO method looks like ordinary Java, so it is easy to forget that each call may hit the database, and each round-trip is ``expensive''. DAO calls inside a loop are the classic trap: the N+1 query problem from Section~\ref{sec:dao_n_plus_one}.
     \item \textbf{CRUD duplication} --- many tables mean many near-similar \texttt{create}/\texttt{update}/\texttt{findById} implementations unless you invest in shared helpers.
     \item \textbf{Leaky abstraction} --- if SQL concepts or driver types escape the interface, the separation collapses. This is a common mistake.
 \end{itemize}
@@ -932,9 +1206,9 @@ None of those drawbacks means ``avoid DAOs''. They mean notice the cost: a clean
 
 Entity-per-table DAOs fit writes and simple loads. Screens that need joined or projected data strain that model: either you add specialised query methods on a DAO (assembly in persistence), or a query service calls several DAOs and builds a read shape in application code. Both have pros and cons; I do not settle the choice here.\todo{Decide later: query DAO vs multi-DAO assembly for read-models; possibly separate chapters}
 
-Upsert remains a foot-gun when create and update intents blur. Prefer the explicit pair until you know you need the combined operation.
-
 \section{When It Helps}
 \label{sec:dao_when}
 
-Reach for DAOs when you have several entity types, raw JDBC (or similar), and a real need to keep store details out of business code. If a mature ORM already exposes repository-like CRUD and you only wrap it in empty delegating DAOs, you may be adding ceremony without buying isolation.\autocite{baeldungDao} Custom DAOs still earn their keep for complex SQL, multiple backends, or clear test seams.
+Reach for DAOs when you have several entity types, raw JDBC (or similar), and a real need to keep store details out of business code.
+
+Later, you will meet frameworks known as \textit{object-relational mappers} (ORMs), such as Hibernate and the Java Persistence API.\todo{Cross-ref ORM chapter, if written} They generate much of the code we wrote by hand in this chapter: the SQL, the row mapping, and often the basic CRUD methods themselves. The DAO idea does not disappear; the framework simply writes most of the implementation for you. If such a framework already gives you repository-like CRUD, and you only wrap it in empty DAOs that pass every call straight through, you may be adding ceremony without buying isolation.\autocite{baeldungDao} Custom DAOs still earn their keep for complex SQL, multiple backends, or clear test seams.
