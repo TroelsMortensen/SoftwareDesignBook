@@ -71,6 +71,34 @@ Notes for side-by-side:
 - Each minipage gets its **own** `\caption` and `\label`.
 - Prefer `0.48\textwidth` each; for a single narrower tree, `0.45`–`0.8` is fine.
 
+### Keep-here tree (when prose follows immediately)
+
+A `[h]` float often loses to the **following** paragraph: LaTeX defers the figure to the next page and fills the current page with that text, leaving a large empty gap. If the tree must stay between two prose blocks, do **not** use `figure`. Use a non-float with `\captionof{figure}` (`caption` is already in `main.tex`):
+
+```latex
+\needspace{N\baselineskip}
+\begin{center}
+\begin{minipage}{0.8\textwidth}
+\dirtree{%
+.1 \foldericon\ com.abyssalwatch/.
+.2 \foldericon\ persistence/.
+.3 \foldericon\ entities/.
+.3 \foldericon\ dao/.
+}
+\captionof{figure}{Short caption describing what the tree shows.}
+\label{fig:chapter_topic_packages}
+\end{minipage}
+\end{center}
+```
+
+Use this when:
+- Prose after the tree must stay on the same page / immediately below it, or
+- You observe the tree pushed to the next page despite visible free space above.
+
+Otherwise prefer the default `figure[h]` template. Do **not** add the `float` package / `[H]` without asking.
+
+Also: do not oversize `\needspace` (e.g. `18\baselineskip` for a 12-line tree). If remaining page space is less than the request, `\needspace` breaks early and creates the same “empty gap then tree on next page” look.
+
 ---
 
 ## Hard dirtree rules (agents break these often)
@@ -98,12 +126,14 @@ Notes for side-by-side:
 5. **Do not invent packages/macros.**  
    `\dirtree`, `\foldericon`, and `\fileicon` are already defined in `main.tex`. Do not redefine colors or icons. Do not add preamble packages.
 
-6. **Wrap in a figure + minipage.**  
-   Bare `\dirtree` in body text is not the book style.
+6. **Wrap in a minipage; prefer `figure` unless keep-here.**  
+   Bare `\dirtree` in body text is not the book style. Default: `figure` + minipage.  
+   If following prose steals the page from a `[h]` float, use the keep-here template (`center` + minipage + `\captionof{figure}`) instead.
 
-7. **`\needspace` before the figure.**  
+7. **`\needspace` before the tree.**  
    Rough guide: ~1 baselineskip per tree line, plus a little headroom  
-   (3 lines → `5\baselineskip`, 8 lines → `10\baselineskip`, 12 lines → `15\baselineskip`).
+   (3 lines → `5\baselineskip`, 8 lines → `10\baselineskip`, 12 lines → `15\baselineskip`).  
+   Prefer slightly tight over oversized; too large forces a premature page break.
 
 ---
 
@@ -118,13 +148,14 @@ Notes for side-by-side:
 | In prose | Wrap package/file names in `\texttt{}`; escape `_` as `\_` outside the tree if needed |
 | Strike-through (moves) | `\foldericon\ \sout{dtos}/.` for a removed/old location |
 
-Package diagrams show **structure**, not dependencies. Dependency arrows belong in TikZ/PlantUML architecture diagrams, not in dirtree figures.
+Package diagrams show **structure**, not dependencies. Dependency arrows and UML type relationships belong in TikZ class diagrams—see [`ClassDiagramSkill.md`](ClassDiagramSkill.md)—not in dirtree figures.
 
 ---
 
 ## Captions and labels
 
-- Every figure that will be referenced needs `\caption{...}` and `\label{fig:...}`.
+- Every figure that will be referenced needs a caption and `\label{fig:...}`.
+- Inside `figure`: `\caption{...}`. In the keep-here non-float template: `\captionof{figure}{...}` (same numbering / `\ref` behaviour).
 - Label form: `fig:<chapter_or_topic>_<what>` (e.g. `fig:2_layered_package_entities_sibling`, `fig:three_layered_packages`).
 - Caption describes the **layout idea**, not “A package diagram.”
 - Intermediate teaching steps (hexagonal progressive trees) sometimes omit caption/label when never `\ref`'d; **prefer adding them** if the prose might cross-reference later. If the prose says “Figure~\ref{...}”, caption+label are mandatory.
@@ -167,12 +198,13 @@ Otherwise prefer folders only — keep trees readable.
 
 ## Checklist before finishing
 
-- [ ] `\needspace{...}` then `figure` → `minipage` → `\dirtree{%`
+- [ ] `\needspace{...}` then (`figure` **or** keep-here `center`) → `minipage` → `\dirtree{%`
 - [ ] Every line: `.N \foldericon\` or `.N \fileicon\` … terminating `.`
 - [ ] Depths form a valid tree (no skipped levels)
 - [ ] Folders end with `/` before the terminating `.`
 - [ ] Icons used; no TikZ substitute
-- [ ] Caption + `\label{fig:...}` when referenced or when it is a primary illustration
+- [ ] Caption (`\caption` or `\captionof{figure}`) + `\label{fig:...}` when referenced or when it is a primary illustration
+- [ ] If prose follows immediately and placement matters, use keep-here (not `[h]` alone)
 - [ ] Side-by-side: `[t]`, `%` after first `\end{minipage}`, `\hfill`
 - [ ] Names match surrounding chapter vocabulary / Case.md
 - [ ] No new LaTeX packages
@@ -188,3 +220,5 @@ Otherwise prefer folders only — keep trees readable.
 - Putting `\caption` outside the minipage in side-by-side layouts (each pane owns its caption)
 - Escaping folder names with `\_` inside dirtree when the book uses plain lowercase compounds
 - Showing dependency arrows inside the tree
+- Insisting on `figure[h]` when following prose already pushed the tree to the next page — switch to keep-here
+- Oversized `\needspace` that page-breaks before a tree that would have fit

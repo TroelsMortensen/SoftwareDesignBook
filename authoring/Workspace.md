@@ -42,6 +42,7 @@ Do not paste these rules into chats wholesale. Open the file that matches the jo
 | Code listing shape and Java style | `authoring/CodeFormattingRules.md` |
 | TikZ color / diagram palette | `authoring/DiagramColors.md` |
 | Package / folder trees (`\dirtree`) | `authoring/PackageDiagramSkill.md` |
+| UML class diagrams (TikZ) | `authoring/ClassDiagramSkill.md` |
 
 **Prose gold standard:** match the tone of `parts/architectural-styles/hexagonal/hexagonal.tex`.
 
