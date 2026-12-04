@@ -304,11 +304,10 @@ Figure~\ref{fig:dao_structure} is the shape I want you to keep in mind. The conc
 
 Where the types live depends on the architecture: a \texttt{persistence} package in a layered system, often \texttt{infrastructure} in hexagonal layouts. The pattern does not invent that home; it assumes persistence logic has somewhere to go. And that ``somewhere'' depends on your specific architecture of choice. 
 
-If we are using a layered architecture, we will likely have a \texttt{persistence} package, and the DAOs will live there. Figure~\ref{fig:dao_package_structure} shows a typical layout: entities beside the DAO interfaces, with JDBC implementations nested under \texttt{dao}.
+If we are using a layered architecture, we will likely have a \texttt{persistence} package, and the DAOs will live there. Figure~\ref{fig:dao_package_structure} shows a typical layout: entities beside the DAO interfaces, with JDBC implementations nested under \texttt{dao}. In this example, I assume the system is written in Java, and connects to a relational database. To achieve this, we can use Java Database Connectivity (JDBC), which is a Java API for accessing databases. Therefore, I have concrete DAO implementations named as such.
 
-\needspace{18\baselineskip}
-\begin{figure}[h]
-\centering
+\needspace{16\baselineskip}
+\begin{center}
 \begin{minipage}{0.8\textwidth}
 \dirtree{%
 .1 \foldericon\ com.abyssalwatch/.
@@ -326,10 +325,10 @@ If we are using a layered architecture, we will likely have a \texttt{persistenc
 .5 \fileicon\ JdbcCommandCarrierDao.java.
 .5 \fileicon\ JdbcKaijuDao.java.
 }
-\end{minipage}
-\caption{Typical package layout: entities beside DAO interfaces, with JDBC implementations nested under \texttt{dao}.}
+\captionof{figure}{Typical package layout: entities beside DAO interfaces, with JDBC implementations nested under \texttt{dao}.}
 \label{fig:dao_package_structure}
-\end{figure}
+\end{minipage}
+\end{center}
 
 The DAO pattern fits well with the layered architecture's database centric nature, and because the entities are closely tied to the database schema, we put them beside the DAO interfaces, in the \texttt{persistence} layer. Other architectures, such as hexagonal, will probably move the entities to a separate \texttt{domain} layer.
 
