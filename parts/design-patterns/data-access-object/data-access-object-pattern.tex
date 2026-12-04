@@ -1,9 +1,7 @@
 \chapter{Data Access Object}
 \label{ch:data_access_object}
 
-Abyssal Watch stores Scout Vessels, Command Carriers, Breaches, Kaijus, and more in a relational database. Without a clear place for that work, SQL strings, connection handling, and row mapping tend to leak into services (business logic layer), or worse, into controllers (presentation layer). The \textbf{Data Access Object} (DAO) pattern gathers persistence operations behind an abstract interface so callers work with entities and method names, not with JDBC details.\autocite{wikipediaDao,oracleDao}
-
-This introduces a loose coupling between persistence logic and the classes using it.
+Abyssal Watch stores Scout Vessels, Command Carriers, Breaches, Kaijus, and more in a relational database. Without a clear place for that work, SQL strings, connection handling, and row mapping tend to leak into services (business logic layer), or worse, into controllers (presentation layer). The \textbf{Data Access Object} (DAO) pattern gathers persistence operations behind an abstract interface so callers work with entities and method names, not with JDBC details. This introduces a loose coupling between persistence logic and the classes using it.\autocite{wikipediaDao,oracleDao}
 
 This chapter stays with the pattern itself. Architectural chapters show where DAOs sit in a full stack; here we look at the interface, one JDBC sketch, and the design choices that keep showing up once you put real SQL behind that boundary.
 
@@ -25,56 +23,31 @@ We want the opposite: business code asks for persistence in entity-shaped terms;
 \section{The Pattern}
 \label{sec:dao_pattern}
 
-A DAO gives you an abstract interface to a persistence mechanism and maps application calls onto that store without exposing its API.\autocite{wikipediaDao,oracleDao} In Java we usually end up with three pieces:
+A DAO gives you an abstract interface to a persistence mechanism and maps application calls onto that data store without exposing its API. In other words, the DAO pattern hides all the SQL code, but exposes the functionality through an interface, which can then be used by the upper layers of the application\autocite{wikipediaDao,oracleDao}. In Java we usually end up with three pieces per database table:
 
 \begin{itemize}
-    \item an \textbf{entity}---a plain object whose fields follow table columns,
-    \item a \textbf{DAO interface}---the operations callers may use, and
-    \item a \textbf{concrete DAO}---JDBC (or another API) hidden behind that interface.
+    \item an \textbf{entity}: a plain object whose fields follow table columns,
+    \item a \textbf{DAO interface}: exposing the operations callers may use, and
+    \item a \textbf{concrete DAO}: JDBC (or another API) hidden behind that interface.
 \end{itemize}
 
-Callers---often a Transaction Script or application service (Chapter~\ref{ch:transaction_script_pattern})---depend on the interface, not on \texttt{PreparedStatement}.
+Callers---often a Transaction Script or application service (Chapter~\ref{ch:transaction_script_pattern})---depend on the interface, not on \texttt{PreparedStatement}. Callers do not know about the SQL, and do not need to care.
 
-\todo{Update so it follows UML, and a database icon, with depedency arrow}
+\section{The Structure}
+\label{sec:dao_structure}
 
-\begin{figure}[htbp]
-    \centering
-    \begin{tikzpicture}[
-        box/.style={draw, rounded corners, minimum width=3.2cm,
-            minimum height=0.9cm, align=center, font=\small},
-        arr/.style={-{Stealth}, thick}
-    ]
-        \node[box, fill=red!25] (caller) at (0,2.4)
-            {Caller\\(service)};
-        \node[box, fill=blue!25] (iface) at (0,0.8)
-            {\texttt{ScoutVesselDao}};
-        \node[box, fill=teal!30] (impl) at (4.2,0.8)
-            {\texttt{JdbcScoutVesselDao}};
-        \node[box, fill=lightgray!50] (db) at (4.2,-0.8)
-            {Database};
-        \draw[arr] (caller) -- (iface);
-        \draw[arr] (impl) -- (iface);
-        \draw[arr] (impl) -- (db);
-    \end{tikzpicture}
-    \caption{Caller depends on the DAO interface; the JDBC class adapts the database.}
-    \label{fig:dao_structure}
-\end{figure}
+What does the DAO pattern look like? Let's first look at the general structure, and then apply it to the case of this book.
 
-Figure~\ref{fig:dao_structure} is the shape I want you to keep in mind. The concrete class adapts a storage API to the interface the rest of the program prefers---the same idea as the Adapter pattern, aimed at data access.\autocite{mediumDao}
+The pattern assumes you have the database in place, and you will then create an interface, a concrete implementation, and a data model class per table. Let's start with the interface. It must define the common operations that callers need, commonly known as CRUD operations: 
 
-Where the types live depends on the architecture: a \texttt{persistence} package in a layered system, often \texttt{infrastructure} in hexagonal layouts. The pattern does not invent that home; it assumes persistence logic has somewhere to go.
+\begin{itemize}
+    \item \textbf{C}\texttt{reate}: insert a new row into the database,
+    \item \textbf{R}\texttt{ead}: retrieve a row from the database (or multiple rows),
+    \item \textbf{U}\texttt{pdate}: update an existing row in the database,
+    \item \textbf{D}\texttt{elete}: remove a row from the database.
+\end{itemize}
 
-\section{A Database-Oriented Default}
-\label{sec:dao_database_focus}
-
-In the abstract, a DAO can wrap files, HTTP APIs, or in-memory maps. In practice---and in this book---I treat DAO as \textbf{database-oriented}: one interface per primary table (or close to it), with methods shaped like what the store already offers.\autocite{wikipediaDao} That matches how students usually meet persistence with JDBC, and how classic enterprise guidance presented the pattern.\autocite{oracleDao}
-
-We stay with relational examples below. Other stores are possible; the interface would look similar, the implementation would not.
-
-\section{Naming the Interface}
-\label{sec:dao_naming}
-
-Articles disagree on CRUD names. You will see \texttt{get}/\texttt{getAll}, \texttt{read}/\texttt{create}, or a single \texttt{save} that inserts or updates.\autocite{baeldungDao} None of that is wrong; inconsistent names inside one codebase are.
+And so five methods are generally available on each DAO interface. Articles disagree on the names, you may see \texttt{find}, \texttt{get}/\texttt{getAll}, \texttt{read}, or \texttt{create}, \texttt{add}, or a single \texttt{save} that both inserts or updates.\autocite{baeldungDao} None of that is wrong; but inconsistent names inside one codebase are.
 
 In this book we land on a small vocabulary aligned with the three-layered examples:
 
@@ -83,10 +56,292 @@ In this book we land on a small vocabulary aligned with the three-layered exampl
     \item \texttt{create} for inserting a new row,
     \item \texttt{update} for changing an existing row,
     \item \texttt{deleteById} for removal by primary key, and
-    \item occasional aggregates such as \texttt{countByCarrierId}.
+    \item occasional aggregates such as \texttt{countByCarrierId}. These are "custom" methods for specific DAOs, and not part of the CRUD operations.
 \end{itemize}
 
-We deliberately avoid a combined \texttt{save}. Insert and update are different intents. Some APIs offer \textit{upsert} (insert-or-update in one call). That can be convenient, and it can hide bugs: you meant to update, the id was missing or wrong, and the store quietly inserted a new row instead. Prefer explicit \texttt{create} and \texttt{update} unless you have a clear upsert story.
+We deliberately avoid a combined \texttt{save}. Insert and update are different intents. Some APIs offer \textit{upsert} (insert-or-update in one call). That can be convenient, but it can hide bugs: you meant to update, the id was missing or wrong, and the store quietly inserted a new row instead. Prefer explicit \texttt{create} and \texttt{update} unless you have a clear upsert story.
+
+With the methods somewhat in place, let's define the general DAO interface, see figure \ref{fig:dao_interface}. I have used the generic type parameter \texttt{T} to represent the entity type. The \texttt{ID} type is the primary key type of the entity, which could be \texttt{String}, \texttt{Integer}, \texttt{UUID}, or any other type that uniquely identifies the entity.
+
+\begin{figure}[htbp]
+    \centering
+    \begin{tikzpicture}[
+        umlinterface/.style={
+            rectangle split,
+            rectangle split parts=2,
+            rectangle split part align={center, left, left},
+            draw,
+            thick,
+            fill=white,
+            text width=6cm,
+            inner sep=7pt,
+            font=\sffamily\small
+        }
+    ]
+    
+    \node[umlinterface] (repo) {
+        {\centering\textbf{<<interface>>}\par\textbf{DAO}\par}
+        \nodepart{second}
+        \textit{+ findById(id : ID) : T}\\
+        \textit{+ findBy(criteria : Criteria) : List<T>}\\
+        \textit{+ create(entity : T) : ID}\\
+        \textit{+ update(entity : T) : void}\\
+        \textit{+ deleteById(id : ID) : void}
+    };
+    
+    \end{tikzpicture}
+    \caption{The general DAO interface.}
+    \label{fig:dao_interface}
+\end{figure}
+
+We can then add an implementation of the interface, see figure \ref{fig:dao_implementation}.
+
+\begin{figure}[htbp]
+    \centering
+    \begin{tikzpicture}[
+        umlinterface/.style={
+            rectangle split,
+            rectangle split parts=2,
+            rectangle split part align={center, left},
+            draw,
+            thick,
+            fill=white,
+            text width=6cm,
+            inner sep=7pt,
+            font=\sffamily\small
+        },
+        umlclass/.style={
+            rectangle split,
+            rectangle split parts=3,
+            rectangle split part align={center, left, left},
+            draw,
+            thick,
+            fill=white,
+            text width=6cm,
+            inner xsep=-29pt,
+            inner ysep=3pt,
+            font=\sffamily\small
+        },
+        implements/.style={
+            dashed,
+            thick,
+            -{Triangle[open, length=8pt, width=7pt]}
+        }
+    ]
+    
+    \node[umlinterface] (dao) {
+        {\centering\textbf{<<interface>>}\par\textbf{DAO}\par}
+        \nodepart{second}
+        \textit{+ findById(id : ID) : T}\\
+        \textit{+ findBy(criteria : Criteria) : List<T>}\\
+        \textit{+ create(entity : T) : ID}\\
+        \textit{+ update(entity : T) : void}\\
+        \textit{+ deleteById(id : ID) : void}
+    };
+
+    \node[umlclass, below=1.25cm of dao] (daoimpl) {
+        {\centering\textbf{DaoImpl}\par}
+        \nodepart{second}
+        \strut
+        \nodepart{third}
+        \strut
+    };
+
+    \draw[implements] (daoimpl.north) -- (dao.south);
+    
+    \end{tikzpicture}
+    \caption{The DAO implementation class is left empty, as further details are irrelevant for this diagram.}
+    \label{fig:dao_implementation}
+\end{figure}
+
+The pattern is essentially done, now, with figure \ref{fig:dao_implementation} showing the implementation class. You just duplicate this for each table you need to persist. In the final version, figure \ref{fig:dao_service}, I also show service classes that use one or more DAOs to achieve a specific use case.
+
+\begin{figure}[htbp]
+    \centering
+    \begin{tikzpicture}[
+        umlinterface/.style={
+            rectangle split,
+            rectangle split parts=2,
+            rectangle split part align={center, left},
+            draw,
+            thick,
+            fill=white,
+            text width=6cm,
+            inner sep=7pt,
+            font=\sffamily\small
+        },
+        umlclass/.style={
+            rectangle split,
+            rectangle split parts=3,
+            rectangle split part align={center, left, left},
+            draw,
+            thick,
+            fill=white,
+            text width=6cm,
+            inner xsep=-35.5pt,
+            inner ysep=3pt,
+            font=\sffamily\small
+        },
+        umlservice/.style={
+            rectangle split,
+            rectangle split parts=3,
+            rectangle split part align={center, left, left},
+            draw,
+            thick,
+            fill=white,
+            text width=4.4cm,
+            inner xsep=-18.5pt,
+            inner ysep=2.5pt,
+            font=\sffamily\small
+        },
+        umldb/.style={
+            cylinder,
+            shape border rotate=90,
+            aspect=0.25,
+            draw,
+            thick,
+            fill=white,
+            minimum width=1.4cm,
+            minimum height=1.2cm,
+            font=\sffamily\small\bfseries
+        },
+        implements/.style={
+            dashed,
+            thick,
+            -{Triangle[open, length=8pt, width=7pt]}
+        },
+        associates/.style={
+            thick,
+            ->
+        },
+        depends/.style={
+            dashed,
+            thick,
+            ->
+        }
+    ]
+
+    % First DAO interface and implementation (generic type T1, ID1)
+    \node[umlinterface] (dao1) {
+        {\centering\textbf{<<interface>>}\par\textbf{DAO1}\par}
+        \nodepart{second}
+        \textit{+ findById(id : ID1) : T1}\\
+        \textit{+ findBy(criteria : Criteria) : List<T1>}\\
+        \textit{+ create(entity : T1) : ID1}\\
+        \textit{+ update(entity : T1) : void}\\
+        \textit{+ deleteById(id : ID1) : void}
+    };
+
+    \node[umlclass, below=1.25cm of dao1] (dao1impl) {
+        {\centering\textbf{DaoImpl1}\par}
+        \nodepart{second}
+        \strut
+        \nodepart{third}
+        \strut
+    };
+
+    \draw[implements] (dao1impl.north) -- (dao1.south);
+
+    % Second DAO interface and implementation (generic type T2, ID2)
+    \node[umlinterface, right=2cm of dao1] (dao2) {
+        {\centering\textbf{<<interface>>}\par\textbf{DAO2}\par}
+        \nodepart{second}
+        \textit{+ findById(id : ID2) : T2}\\
+        \textit{+ findBy(criteria : Criteria) : List<T2>}\\
+        \textit{+ create(entity : T2) : ID2}\\
+        \textit{+ update(entity : T2) : void}\\
+        \textit{+ deleteById(id : ID2) : void}
+    };
+
+    \node[umlclass, below=1.25cm of dao2] (dao2impl) {
+        {\centering\textbf{DaoImpl2}\par}
+        \nodepart{second}
+        \strut
+        \nodepart{third}
+        \strut
+    };
+
+    \draw[implements] (dao2impl.north) -- (dao2.south);
+
+    % Database centered below both DAO implementations
+    \node[umldb, below=1.6cm of $(dao1impl.south)!0.5!(dao2impl.south)$] (db) {DB};
+
+    % Dependencies from both DAO implementations to the database
+    \draw[depends] (dao1impl.south) -- (db.west);
+    \draw[depends] (dao2impl.south) -- (db.east);
+
+    % Services aligned above DAO1 and DAO2
+    \node[umlservice, above=2cm of dao1.north] (service1) {
+        {\centering\textbf{Service1}\par}
+        \nodepart{second}
+        \strut
+        \nodepart{third}
+        \strut
+    };
+
+    \node[umlservice, above=2cm of dao2.north] (service2) {
+        {\centering\textbf{Service2}\par}
+        \nodepart{second}
+        \strut
+        \nodepart{third}
+        \strut
+    };
+
+    % Associations: Service1 -> both interfaces, Service2 -> DAO2
+    \draw[associates] (service1.south) -- (dao1.north);
+    \draw[associates] (service1.south east) -- (dao2.north west);
+    \draw[associates] (service2.south) -- (dao2.north);
+
+    \end{tikzpicture}
+
+    \caption{Two generic DAO interfaces with implementations and two service classes that use one or more DAOs to achieve a specific use case.}
+    \label{fig:dao_service}
+\end{figure}
+
+Figure~\ref{fig:dao_structure} is the shape I want you to keep in mind. The concrete class adapts a storage API to the interface the rest of the program prefers---the same idea as the Adapter pattern, aimed at data access.\autocite{mediumDao}
+
+\section{Architecture perspective}
+
+Where the types live depends on the architecture: a \texttt{persistence} package in a layered system, often \texttt{infrastructure} in hexagonal layouts. The pattern does not invent that home; it assumes persistence logic has somewhere to go. And that ``somewhere'' depends on your specific architecture of choice. 
+
+If we are using a layered architecture, we will likely have a \texttt{persistence} package, and the DAOs will live there. Figure~\ref{fig:dao_package_structure} shows a typical layout: entities beside the DAO interfaces, with JDBC implementations nested under \texttt{dao}.
+
+\needspace{18\baselineskip}
+\begin{figure}[h]
+\centering
+\begin{minipage}{0.8\textwidth}
+\dirtree{%
+.1 \foldericon\ com.abyssalwatch/.
+.2 \foldericon\ persistence/.
+.3 \foldericon\ entities/.
+.4 \fileicon\ ScoutVesselEntity.java.
+.4 \fileicon\ CommandCarrierEntity.java.
+.4 \fileicon\ KaijuEntity.java.
+.3 \foldericon\ dao/.
+.4 \fileicon\ ScoutVesselDao.java.
+.4 \fileicon\ CommandCarrierDao.java.
+.4 \fileicon\ KaijuDao.java.
+.4 \foldericon\ jdbc/.
+.5 \fileicon\ JdbcScoutVesselDao.java.
+.5 \fileicon\ JdbcCommandCarrierDao.java.
+.5 \fileicon\ JdbcKaijuDao.java.
+}
+\end{minipage}
+\caption{Typical package layout: entities beside DAO interfaces, with JDBC implementations nested under \texttt{dao}.}
+\label{fig:dao_package_structure}
+\end{figure}
+
+The DAO pattern fits well with the layered architecture's database centric nature, and because the entities are closely tied to the database schema, we put them beside the DAO interfaces, in the \texttt{persistence} layer. Other architectures, such as hexagonal, will probably move the entities to a separate \texttt{domain} layer.
+
+\section{A Database-Oriented Default}
+\label{sec:dao_database_focus}
+
+In the abstract, a DAO can wrap files, HTTP APIs, or in-memory maps. In practice---and in this book---I treat DAO as \textbf{database-oriented}: one interface per primary table (or close to it), with methods shaped like what the store already offers.\autocite{wikipediaDao} That matches how students usually meet persistence with JDBC, and how classic enterprise guidance presented the pattern.\autocite{oracleDao}
+
+We stay with relational examples below. Other stores are possible; the interface would look similar, the implementation would not.
+
+
+
 
 \section{The Entity}
 \label{sec:dao_entity}
