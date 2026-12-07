@@ -37,12 +37,14 @@ Do not paste these rules into chats wholesale. Open the file that matches the jo
 | Need | File |
 | :--- | :--- |
 | Always-on LaTeX / structure mechanics | `.cursorrules` |
-| Domain names, entities, scenarios | `authoring/Case.md` |
+| Domain names, entities, invariants | `authoring/Case.md` |
+| Use-case catalog (`UC-xx`) | `parts/introduction/use-cases.tex` |
 | Chapter voice and prose | `authoring/ProseStyle.md` |
 | Code listing shape and Java style | `authoring/CodeFormattingRules.md` |
 | TikZ color / diagram palette | `authoring/DiagramColors.md` |
 | Package / folder trees (`\dirtree`) | `authoring/PackageDiagramSkill.md` |
 | UML class diagrams (TikZ) | `authoring/ClassDiagramSkill.md` |
+| Editorial chapter review | `.cursor/skills/chapter-review/SKILL.md` (+ `checklist.md`) |
 
 **Prose gold standard:** match the tone of `parts/architectural-styles/hexagonal/hexagonal.tex`.
 
@@ -86,6 +88,7 @@ Update this section as work shifts. Snapshot based on `main/book-content.tex` an
 - Start from this file + the user’s task.
 - Use Case.md vocabulary; do not invent synonyms for Breach, Kaiju, Mission, etc.
 - Match pedagogical *we* and authorial *I* from ProseStyle.md.
+- For chapter reviews (“what’s missing?”, “what can be improved?”, editorial pass), follow `.cursor/skills/chapter-review/SKILL.md`: findings and proposed fixes only until the user approves edits.
 - Load deep authoring docs only when needed (see usage below).
 
 **Don’t**
@@ -103,4 +106,5 @@ New chat: @authoring/Workspace.md + short task
 + CodeFormattingRules.md when writing listings
 + DiagramColors.md when authoring TikZ
 + PackageDiagramSkill.md when creating package / folder trees
++ .cursor/skills/chapter-review/SKILL.md when reviewing a chapter editorially
 ```

@@ -1,0 +1,98 @@
+\chapter{Use Cases}
+\label{ch:use_cases}
+
+The chapters that follow reuse a small set of \textit{Abyssal Watch} use cases as worked examples. The cards below are deliberately brief: enough shared context that \texttt{UC-07} means the same capability wherever it appears, without freezing a single design.
+
+Chapters may interpret the same use case slightly differently depending on their focus---for example which layer owns a rule, or which pattern structures the solution. That wiggle room is intentional. When a chapter needs a concrete success or failure path, it may introduce a short local scenario without adding it here.
+
+Shared business rules keep stable ids (\texttt{INV-xx}) and are listed on a card only when they matter for that use case. Chapter-local checks stay in the chapter until a second use case needs the same rule.
+
+\section{UC-01 Routine Breach Survey}
+\label{sec:uc_01_routine_breach_survey}
+
+\begin{itemize}
+    \item \textbf{Context:} Stable Breach with no recent Kaiju signature.
+    \item \textbf{Trigger:} Scheduled patrol window opens.
+    \item \textbf{Expected Outcome:} Survey data captured and uploaded to Command Carrier.
+\end{itemize}
+
+\section{UC-02 First Kaiju Detection and Confirmation}
+\label{sec:uc_02_first_kaiju_detection}
+
+\begin{itemize}
+    \item \textbf{Context:} Scout Vessel records anomalous radiation plus acoustic pattern.
+    \item \textbf{Trigger:} Detection confidence passes confirmation threshold.
+    \item \textbf{Expected Outcome:} Kaiju record created and linked to origin Breach.
+    \item \textbf{Related invariants:}
+    \begin{itemize}
+        \item \textbf{INV-04 (Kaiju Origin Link):} A Kaiju must reference exactly one origin Breach at first classification.
+    \end{itemize}
+\end{itemize}
+
+\section{UC-03 Multi-Scout Triangulation}
+\label{sec:uc_03_multi_scout_triangulation}
+
+\begin{itemize}
+    \item \textbf{Context:} Two Scout Vessels and one Detection Buoy track the same biosignature.
+    \item \textbf{Trigger:} Mission command requests precise Kaiju coordinate lock.
+    \item \textbf{Expected Outcome:} Position uncertainty narrows to the mission threshold.
+\end{itemize}
+
+\section{UC-04 Retrieval with Partial Telemetry}
+\label{sec:uc_04_retrieval_partial_telemetry}
+
+\begin{itemize}
+    \item \textbf{Context:} One Scout Vessel has intermittent uplink near mission end.
+    \item \textbf{Trigger:} Retrieval order issued after the tracking window closes.
+    \item \textbf{Expected Outcome:} Vessel docks and remaining data syncs on return.
+    \item \textbf{Related invariants:}
+    \begin{itemize}
+        \item \textbf{INV-05 (Mission Completion Gate):} A Mission cannot transition to \texttt{Completed} unless all deployed Scout Vessels are recovered or declared lost.
+    \end{itemize}
+\end{itemize}
+
+\section{UC-05 New Breach Discovered During Mission}
+\label{sec:uc_05_new_breach_discovered}
+
+\begin{itemize}
+    \item \textbf{Context:} Survey path reveals a previously unknown seafloor anomaly.
+    \item \textbf{Trigger:} Observation pattern qualifies as a candidate Breach.
+    \item \textbf{Expected Outcome:} New Breach record registered and flagged for follow-up.
+\end{itemize}
+
+\section{UC-06 Manned Scout Mission with Crew Constraints}
+\label{sec:uc_06_manned_scout_crew_constraints}
+
+\begin{itemize}
+    \item \textbf{Context:} Manned Scout Vessel assigned to a deep survey.
+    \item \textbf{Trigger:} Launch checklist validates crew and oxygen telemetry requirements.
+    \item \textbf{Expected Outcome:} Mission proceeds only if manned safety constraints hold.
+    \item \textbf{Related invariants:}
+    \begin{itemize}
+        \item \textbf{INV-02 (Manned Safety Minimum):} A manned Scout Vessel must include oxygen telemetry and at least one Crew Member with \texttt{MedicalFitness = true}.
+    \end{itemize}
+\end{itemize}
+
+\section{UC-07 Add New Scout Vessel}
+\label{sec:uc_07_add_new_scout_vessel}
+
+\begin{itemize}
+    \item \textbf{Context:} Fleet registry needs a new Scout Vessel assigned to an existing Command Carrier.
+    \item \textbf{Trigger:} Operations registers a vessel (type, model, max depth rating) against a carrier.
+    \item \textbf{Expected Outcome:} Vessel record created and docked under the carrier when capacity allows; rejected when the carrier is already at \texttt{DeploymentCapacity}.
+    \item \textbf{Related invariants:}
+    \begin{itemize}
+        \item \textbf{INV-03 (Carrier Capacity):} A Command Carrier cannot have more deployed Scout Vessels than \texttt{DeploymentCapacity}.
+    \end{itemize}
+\end{itemize}
+
+\section{UC-08 View Mission Kaiju Briefing}
+\label{sec:uc_08_view_mission_kaiju_briefing}
+
+\begin{itemize}
+    \item \textbf{Context:} Operators need a read-only briefing for an existing Mission that already links a tracked Kaiju and its origin Breach.
+    \item \textbf{Trigger:} Request a briefing for a given \texttt{MissionId}.
+    \item \textbf{Expected Outcome:} A view showing mission status, linked Kaiju codename and classification, and the origin Breach label---composed from \texttt{mission}, \texttt{kaiju}, and \texttt{breach} data.
+\end{itemize}
+
+\todo{Tighten UC-08 wording against Section~\ref{sec:three_layered_view_assembly} (Assembling Data for Views) in Chapter~\ref{ch:three_layered} if the read example evolves.}

@@ -1,7 +1,7 @@
 # Domain Reference: Project "Abyssal Watch"
 ## Case Study for Architectural & Design Patterns
 
-This document is the canonical baseline for the Deep Sea Kaiju Exploration case study. It is intentionally minimal: enough to keep examples consistent across the book, while leaving room to extend details later when a chapter needs additional depth.
+This document is the canonical baseline for the Deep Sea Kaiju Exploration case study (entities, glossary, invariants, lifecycles). It is intentionally minimal: enough to keep examples consistent across the book, while leaving room to extend details later when a chapter needs additional depth. Use-case cards (`UC-xx`) live only in `parts/introduction/use-cases.tex`—see §8.
 
 ---
 
@@ -170,50 +170,14 @@ stateDiagram-v2
 
 ---
 
-## 8. Canonical Scenario Pack
-These scenarios are intentionally concise and reusable. They are anchors for examples, not full specifications.
+## 8. Use-Case Catalog (Canonical Location)
+Do **not** duplicate use-case cards here. The reader-facing, canonical catalog is:
 
-### SCN-01 Routine Breach Survey
-- **Context:** Stable Breach with no recent Kaiju signature.
-- **Trigger:** Scheduled patrol window opens.
-- **Expected Outcome:** Survey data captured and uploaded to Command Carrier.
-- **Architectural Stressor:** High telemetry ingestion volume.
+[`parts/introduction/use-cases.tex`](../parts/introduction/use-cases.tex)
 
-### SCN-02 First Kaiju Detection and Confirmation
-- **Context:** Scout Vessel records anomalous radiation plus acoustic pattern.
-- **Trigger:** Detection confidence passes confirmation threshold.
-- **Expected Outcome:** Kaiju record created and linked to origin Breach.
-- **Architectural Stressor:** Fast correlation across sensor streams.
+Ids are `UC-01` … (currently through `UC-08`). Cards use Context / Trigger / Expected Outcome, plus shared `INV-xx` when relevant. Chapters may reinterpret a use case for teaching focus; optional chapter-local scenarios stay out of the catalog.
 
-### SCN-03 Multi-Scout Triangulation
-- **Context:** Two Scout Vessels and one Detection Buoy track same biosignature.
-- **Trigger:** Mission command requests precise Kaiju coordinate lock.
-- **Expected Outcome:** Position uncertainty narrows to mission threshold.
-- **Architectural Stressor:** Consistent multi-source fusion timing.
-
-### SCN-04 Retrieval with Partial Telemetry
-- **Context:** One Scout Vessel has intermittent uplink near mission end.
-- **Trigger:** Retrieval order issued after tracking window closes.
-- **Expected Outcome:** Vessel docks and remaining data syncs on return.
-- **Architectural Stressor:** Sync reconciliation after delayed connectivity.
-
-### SCN-05 New Breach Discovered During Mission
-- **Context:** Survey path reveals previously unknown seafloor anomaly.
-- **Trigger:** Observation pattern qualifies as candidate Breach.
-- **Expected Outcome:** New Breach record registered and flagged for follow-up.
-- **Architectural Stressor:** Incremental schema extension without model breakage.
-
-### SCN-06 Manned Scout Mission with Crew Constraints
-- **Context:** Manned Scout Vessel assigned to deep survey.
-- **Trigger:** Launch checklist validates crew and oxygen telemetry requirements.
-- **Expected Outcome:** Mission proceeds only if manned safety constraints hold.
-- **Architectural Stressor:** Rule enforcement on command-side validation.
-
-### SCN-07 Add New Scout Vessel
-- **Context:** Fleet registry needs a new Scout Vessel assigned to an existing Command Carrier.
-- **Trigger:** Operations registers a vessel (type, model, max depth rating) against a carrier.
-- **Expected Outcome:** Vessel record created and docked under the carrier when capacity allows; rejected when the carrier is already at `DeploymentCapacity` (`INV-03`).
-- **Architectural Stressor:** Schema-first write path with validation and capacity policy in the business layer.
+When inventing a new worked example, add or extend a card in `use-cases.tex` first, then cite the `UC-xx` id from chapter prose.
 
 ---
 
