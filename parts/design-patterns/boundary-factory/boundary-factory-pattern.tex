@@ -6,7 +6,7 @@ In a layered or hexagonal architecture, the Application Core defines what it nee
 
 The pattern solves a specific problem: \textit{runtime selection and construction} of objects that belong to an external architectural layer (Infrastructure, Presentation, or outbound adapters) while keeping the core isolated from implementation details. A dependency-injection container wires dependencies at the composition root, but it does not replace the need to pick \textit{which} adapter to create when the choice depends on domain data such as \texttt{SensorType}.
 
-We use the \texttt{Abyssal Watch} case study throughout. \textbf{SCN-03 Multi-Scout Triangulation} is our primary implementation walkthrough: two Scout Vessels and a Detection Buoy track the same Kaiju biosignature, and we follow \texttt{SensorDriverFactory} from a Phase~1 \texttt{switch} through registry and plugin evolution, plus unit testing. Sections~\ref{sec:boundary_factory_further_examples}--\ref{sec:boundary_factory_scn06} add three further scenarios---SCN-02, SCN-04, and SCN-06---with different selection keys and both outbound and inbound boundaries.
+We use the \texttt{Abyssal Watch} case study throughout. \textbf{UC-03 Multi-Scout Triangulation} is our primary implementation walkthrough: two Scout Vessels and a Detection Buoy track the same Kaiju biosignature, and we follow \texttt{SensorDriverFactory} from a Phase~1 \texttt{switch} through registry and plugin evolution, plus unit testing. Sections~\ref{sec:boundary_factory_further_examples}--\ref{sec:boundary_factory_scn06} add three further scenarios---UC-02, UC-04, and UC-06---with different selection keys and both outbound and inbound boundaries.
 
 \section{Pattern at a Glance}
 \label{sec:boundary_factory_overview}
@@ -43,18 +43,18 @@ Figure~\ref{fig:bf_participants} shows the four recurring roles: Factory Port an
 \section{Motivating Scenario: Triangulating a Kaiju}
 \label{sec:boundary_factory_scenario}
 
-In SCN-03, mission command suspects a Kaiju near a Breach. Multiple sensor sources---Scout Vessels and Detection Buoys---return direction and distance readings with uncertainty. The \texttt{TriangulateKaijuPositionService} loads \texttt{Sensor} entities from storage, polls the corresponding real hardware for each sensor, and fuses readings into an \texttt{EstimatedArea}.
+In UC-03, mission command suspects a Kaiju near a Breach. Multiple sensor sources---Scout Vessels and Detection Buoys---return direction and distance readings with uncertainty. The \texttt{TriangulateKaijuPositionService} loads \texttt{Sensor} entities from storage, polls the corresponding real hardware for each sensor, and fuses readings into an \texttt{EstimatedArea}.
 
 The core knows each \texttt{Sensor} has a \texttt{SensorType} (for example \texttt{ACOUSTIC}, \texttt{RADIATION}, or \texttt{THERMAL}). It must not know vendor protocols, connection strings, or credential scopes. Those details belong in outbound adapters. Yet the use case still needs a \texttt{SensorDriver} instance per sensor before it can call \texttt{poll}. That is the moment the Boundary Factory applies: the service requests a driver through a port; an outer-layer adapter decides which concrete class to construct.
 
 \todo{Cross-ref Chapter~\ref{ch:hexagonal}, Section~\ref{sec:hexagonal_example}}
 
-\tododiagram{SCN-03 triangulation flow}
+\tododiagram{UC-03 triangulation flow}
 \needspace{16\baselineskip}
 \begin{figure}[htbp]
     \centering
     \diagramplaceholder{Mission command to use case to SensorRepository + SensorDriverFactory to multiple SensorDriver adapters to Observations fused into EstimatedArea}
-    \caption{SCN-03 operational flow through a Boundary Factory}
+    \caption{UC-03 operational flow through a Boundary Factory}
     \label{fig:bf_scenario_flow}
 \end{figure}
 
@@ -231,7 +231,7 @@ public SensorDriver create(SensorType type)
     \label{fig:bf_phase1_switch}
 \end{figure}
 
-Phase~1 is sufficient for SCN-03 and for many classroom exercises. Reach for Phase~2 when adding sensor types becomes frequent enough that editing a central \texttt{switch} feels brittle.
+Phase~1 is sufficient for UC-03 and for many classroom exercises. Reach for Phase~2 when adding sensor types becomes frequent enough that editing a central \texttt{switch} feels brittle.
 
 \section{Evolution: Phase 2 (Registry)}
 \label{sec:boundary_factory_phase2}
@@ -382,7 +382,7 @@ public SensorDriver create(SensorType type)
     \label{fig:bf_phase3_plugins}
 \end{figure}
 
-Treat Phase~1, Phase~2, and Phase~3 as a maturity path. SCN-03 does not require plugins; a switch or registry is enough. \todoextref{Java SPI documentation for ServiceLoader}
+Treat Phase~1, Phase~2, and Phase~3 as a maturity path. UC-03 does not require plugins; a switch or registry is enough. \todoextref{Java SPI documentation for ServiceLoader}
 
 \section{Testing and Substitutability}
 \label{sec:boundary_factory_testing}
@@ -472,12 +472,12 @@ The triangulation walkthrough above is enough to learn factory evolution and tes
     \end{tabular}
 \end{table}
 
-Notice SCN-02 and SCN-03 share the same selection key but different product ports---one factory per port family, not one global factory for the entire system.
+Notice UC-02 and UC-03 share the same selection key but different product ports---one factory per port family, not one global factory for the entire system.
 
-\subsection{SCN-02: Observation Normalizer Factory}
+\subsection{UC-02: Observation Normalizer Factory}
 \label{sec:boundary_factory_scn02}
 
-In \textbf{SCN-02 First Kaiju Detection and Confirmation}, a Scout Vessel records anomalous radiation plus an acoustic pattern. Before \texttt{ConfirmKaijuDetectionService} can correlate streams and create a Kaiju record linked to an origin Breach (\textbf{INV-04}), each raw Observation must be normalized into a comparable \texttt{NormalizedSignal}. The core knows the \texttt{SensorType} on each Observation; it must not import FFT pipelines, radiation baseline tables, or vendor binary parsers.
+In \textbf{UC-02 First Kaiju Detection and Confirmation}, a Scout Vessel records anomalous radiation plus an acoustic pattern. Before \texttt{ConfirmKaijuDetectionService} can correlate streams and create a Kaiju record linked to an origin Breach (\textbf{INV-04}), each raw Observation must be normalized into a comparable \texttt{NormalizedSignal}. The core knows the \texttt{SensorType} on each Observation; it must not import FFT pipelines, radiation baseline tables, or vendor binary parsers.
 
 Code snippet~\ref{lst:bf-scn02-normalizer-ports} declares the product and factory ports. Code snippet~\ref{lst:bf-scn02-normalizer-usage} shows the client loop. The factory adapter in Code snippets~\ref{lst:bf-scn02-factory-shell} and~\ref{lst:bf-scn02-factory-create} lives in \texttt{outboundadapters/telemetry/}. \todo{Cross-ref Chapter~\ref{ch:hexagonal}, Code snippet~\ref{lst:confirm-detection-service}}
 
@@ -493,7 +493,7 @@ public interface ObservationNormalizerFactory
     ObservationNormalizer create(SensorType type);
 }
 \end{ridercode}
-\captionof{codesnippet}{Observation normalizer outbound ports (SCN-02)}
+\captionof{codesnippet}{Observation normalizer outbound ports (UC-02)}
 \label{lst:bf-scn02-normalizer-ports}
 
 \needspace{16\baselineskip}
@@ -516,7 +516,7 @@ private List<NormalizedSignal> normalizeObservations(
     return List.copyOf(signals);
 }
 \end{ridercode}
-\captionof{codesnippet}{Normalize Observations before correlation (SCN-02)}
+\captionof{codesnippet}{Normalize Observations before correlation (UC-02)}
 \label{lst:bf-scn02-normalizer-usage}
 
 \needspace{12\baselineskip}
@@ -535,7 +535,7 @@ public final class ObservationNormalizerFactoryAdapter
     // create follows in subsequent snippet
 }
 \end{ridercode}
-\captionof{codesnippet}{\texttt{ObservationNormalizerFactoryAdapter} shell (SCN-02)}
+\captionof{codesnippet}{\texttt{ObservationNormalizerFactoryAdapter} shell (UC-02)}
 \label{lst:bf-scn02-factory-shell}
 
 \needspace{16\baselineskip}
@@ -560,22 +560,22 @@ public ObservationNormalizer create(SensorType type)
     }
 }
 \end{ridercode}
-\captionof{codesnippet}{\texttt{create} with \texttt{switch} mapping (SCN-02)}
+\captionof{codesnippet}{\texttt{create} with \texttt{switch} mapping (UC-02)}
 \label{lst:bf-scn02-factory-create}
 
-\tododiagram{SCN-02 observation normalizer flow}
+\tododiagram{UC-02 observation normalizer flow}
 \needspace{16\baselineskip}
 \begin{figure}[htbp]
     \centering
     \diagramplaceholder{Raw Observations to ObservationNormalizerFactory to type-specific normalizers to NormalizedSignal list to Kaiju confirmation and Breach link}
-    \caption{SCN-02: normalizing heterogeneous Observations through a Boundary Factory}
+    \caption{UC-02: normalizing heterogeneous Observations through a Boundary Factory}
     \label{fig:bf_scn02_normalizer_flow}
 \end{figure}
 
-\subsection{SCN-04: Telemetry Sync Adapter Factory}
+\subsection{UC-04: Telemetry Sync Adapter Factory}
 \label{sec:boundary_factory_scn04}
 
-\textbf{SCN-04 Retrieval with Partial Telemetry} issues a retrieval order while one Scout Vessel still has Observations on board. When the vessel docks at the Command Carrier, \texttt{ReconcileMissionTelemetryService} must pull the pending dock-side batch and merge it with already-synced telemetry before mission closure (\textbf{INV-05}). How bulk transfer works depends on vessel model and type---\texttt{Ghost-Ray v2} unmanned scouts use a different dock protocol than legacy platforms or manned bulk transfer---which is pure infrastructure.
+\textbf{UC-04 Retrieval with Partial Telemetry} issues a retrieval order while one Scout Vessel still has Observations on board. When the vessel docks at the Command Carrier, \texttt{ReconcileMissionTelemetryService} must pull the pending dock-side batch and merge it with already-synced telemetry before mission closure (\textbf{INV-05}). How bulk transfer works depends on vessel model and type---\texttt{Ghost-Ray v2} unmanned scouts use a different dock protocol than legacy platforms or manned bulk transfer---which is pure infrastructure.
 
 Section~\ref{sec:fcis_reconciliation_shell} in Chapter~\ref{ch:fcis} shows reconciliation orchestration; here we focus on obtaining the correct sync adapter through a factory port rather than hard-coding \texttt{new GhostRayV2SyncAdapter(...)} in the service. A Phase~3 plugin path (Section~\ref{sec:boundary_factory_phase3}) suits allied-navy vessel JARs; we show Phase~1 only.
 
@@ -591,7 +591,7 @@ public interface TelemetrySyncAdapterFactory
     TelemetrySyncAdapter create(ScoutVessel vessel);
 }
 \end{ridercode}
-\captionof{codesnippet}{Telemetry sync outbound ports (SCN-04)}
+\captionof{codesnippet}{Telemetry sync outbound ports (UC-04)}
 \label{lst:bf-scn04-sync-ports}
 
 \needspace{22\baselineskip}
@@ -621,7 +621,7 @@ public ReconciledTelemetry reconcile(
     );
 }
 \end{ridercode}
-\captionof{codesnippet}{Pull dock telemetry before reconciliation (SCN-04)}
+\captionof{codesnippet}{Pull dock telemetry before reconciliation (UC-04)}
 \label{lst:bf-scn04-sync-usage}
 
 \needspace{12\baselineskip}
@@ -640,7 +640,7 @@ public final class TelemetrySyncAdapterFactoryAdapter
     // create follows in subsequent snippet
 }
 \end{ridercode}
-\captionof{codesnippet}{\texttt{TelemetrySyncAdapterFactoryAdapter} shell (SCN-04)}
+\captionof{codesnippet}{\texttt{TelemetrySyncAdapterFactoryAdapter} shell (UC-04)}
 \label{lst:bf-scn04-factory-shell}
 
 \needspace{20\baselineskip}
@@ -662,22 +662,22 @@ public TelemetrySyncAdapter create(ScoutVessel vessel)
     };
 }
 \end{ridercode}
-\captionof{codesnippet}{\texttt{create} keyed on vessel type and model (SCN-04)}
+\captionof{codesnippet}{\texttt{create} keyed on vessel type and model (UC-04)}
 \label{lst:bf-scn04-factory-create}
 
-\tododiagram{SCN-04 telemetry sync flow}
+\tododiagram{UC-04 telemetry sync flow}
 \needspace{16\baselineskip}
 \begin{figure}[htbp]
     \centering
     \diagramplaceholder{Scout Vessel docked at Command Carrier to TelemetrySyncAdapterFactory to protocol-specific adapter to SyncBatch to TelemetryReconciler.merge}
-    \caption{SCN-04: dock-side sync through a Boundary Factory}
+    \caption{UC-04: dock-side sync through a Boundary Factory}
     \label{fig:bf_scn04_sync_flow}
 \end{figure}
 
-\subsection{SCN-06: Mission Briefing Renderer Factory (Inbound)}
+\subsection{UC-06: Mission Briefing Renderer Factory (Inbound)}
 \label{sec:boundary_factory_scn06}
 
-\textbf{SCN-06 Manned Scout Mission with Crew Constraints} runs a launch checklist before \texttt{Briefed -> Deployed}: oxygen telemetry, crew \texttt{MedicalFitness}, and related guards (\textbf{INV-02}). When the checklist passes, mission command on the Command Carrier needs a pre-launch briefing rendered in the format that carrier supports---\texttt{PDF} for archival, \texttt{HTML} for the ops portal, or a compact layout for the bridge display.
+\textbf{UC-06 Manned Scout Mission with Crew Constraints} runs a launch checklist before \texttt{Briefed -> Deployed}: oxygen telemetry, crew \texttt{MedicalFitness}, and related guards (\textbf{INV-02}). When the checklist passes, mission command on the Command Carrier needs a pre-launch briefing rendered in the format that carrier supports---\texttt{PDF} for archival, \texttt{HTML} for the ops portal, or a compact layout for the bridge display.
 
 The Application Core assembles briefing \textit{content} as a \texttt{MissionBriefingView} (aligned with \texttt{MissionKaijuBriefingView} in Code snippet~\ref{lst:three-layered-get-briefing-service}). Rendering libraries (\texttt{iText}, template engines, carrier bridge SDKs) belong in the presentation layer. \texttt{ValidateLaunchReadinessService} therefore requests a \texttt{MissionBriefingRenderer} through \texttt{MissionBriefingRendererFactory}, keyed by \texttt{BriefingFormat}---an \textbf{inbound} boundary factory: the port stays in the core; concrete renderers live in \texttt{inboundadapters/presentation/renderers/}.
 
@@ -693,7 +693,7 @@ public interface MissionBriefingRendererFactory
     MissionBriefingRenderer create(BriefingFormat format);
 }
 \end{ridercode}
-\captionof{codesnippet}{Mission briefing renderer ports (SCN-06, inbound)}
+\captionof{codesnippet}{Mission briefing renderer ports (UC-06, inbound)}
 \label{lst:bf-scn06-renderer-ports}
 
 \needspace{18\baselineskip}
@@ -723,7 +723,7 @@ public LaunchReadinessResult validateAndRenderBriefing(
     return readiness.withBriefing(rendered);
 }
 \end{ridercode}
-\captionof{codesnippet}{Render pre-launch briefing after checklist (SCN-06)}
+\captionof{codesnippet}{Render pre-launch briefing after checklist (UC-06)}
 \label{lst:bf-scn06-renderer-usage}
 
 \needspace{12\baselineskip}
@@ -742,7 +742,7 @@ public final class MissionBriefingRendererFactoryAdapter
     // create follows in subsequent snippet
 }
 \end{ridercode}
-\captionof{codesnippet}{\texttt{MissionBriefingRendererFactoryAdapter} shell (SCN-06)}
+\captionof{codesnippet}{\texttt{MissionBriefingRendererFactoryAdapter} shell (UC-06)}
 \label{lst:bf-scn06-factory-shell}
 
 \needspace{14\baselineskip}
@@ -765,19 +765,19 @@ public MissionBriefingRenderer create(BriefingFormat format)
     }
 }
 \end{ridercode}
-\captionof{codesnippet}{\texttt{create} with \texttt{switch} on format (SCN-06)}
+\captionof{codesnippet}{\texttt{create} with \texttt{switch} on format (UC-06)}
 \label{lst:bf-scn06-factory-create}
 
-\tododiagram{SCN-06 inbound briefing renderer flow}
+\tododiagram{UC-06 inbound briefing renderer flow}
 \needspace{16\baselineskip}
 \begin{figure}[htbp]
     \centering
     \diagramplaceholder{ValidateLaunchReadinessService to MissionBriefingRendererFactory to PDF, HTML, or bridge display renderer to RenderedBriefing artifact}
-    \caption{SCN-06: inbound Boundary Factory for briefing rendering}
+    \caption{UC-06: inbound Boundary Factory for briefing rendering}
     \label{fig:bf_scn06_renderer_flow}
 \end{figure}
 
-Outbound factories (SCN-02, SCN-03, SCN-04) hide infrastructure protocols; the inbound factory hides presentation and document libraries. The core owns both factory ports; outer layers supply the implementations.
+Outbound factories (UC-02, UC-03, UC-04) hide infrastructure protocols; the inbound factory hides presentation and document libraries. The core owns both factory ports; outer layers supply the implementations.
 
 \section{Related Patterns and Alternatives}
 \label{sec:boundary_factory_related}
@@ -790,7 +790,7 @@ Outbound factories (SCN-02, SCN-03, SCN-04) hide infrastructure protocols; the i
 
 \textbf{Service Locator} hides dependencies behind a global lookup in the core. A Factory Port keeps the dependency explicit in the constructor---preferred in hexagonal and test-driven workflows.
 
-Section~\ref{sec:boundary_factory_further_examples} worked through three additional scenarios; the same boundary rule applies to \texttt{NotificationChannelFactory} when \texttt{PublishKaijuConfirmedPort} must choose email versus message-broker adapters after SCN-02 confirmation.
+Section~\ref{sec:boundary_factory_further_examples} worked through three additional scenarios; the same boundary rule applies to \texttt{NotificationChannelFactory} when \texttt{PublishKaijuConfirmedPort} must choose email versus message-broker adapters after UC-02 confirmation.
 
 \section{Consequences}
 \label{sec:boundary_factory_consequences}
@@ -829,15 +829,15 @@ Section~\ref{sec:boundary_factory_further_examples} worked through three additio
     \item the factory would only wrap \texttt{new} with no mapping or configuration---YAGNI applies.
 \end{itemize}
 
-\textbf{Clear fits:} SCN-03 (heterogeneous sensors during triangulation), SCN-02 (normalizing mixed Observation streams before correlation), SCN-04 (vessel-specific dock sync on retrieval), SCN-06 (format-specific briefing output on launch approval).
+\textbf{Clear fits:} UC-03 (heterogeneous sensors during triangulation), UC-02 (normalizing mixed Observation streams before correlation), UC-04 (vessel-specific dock sync on retrieval), UC-06 (format-specific briefing output on launch approval).
 
-\textbf{Weaker fits:} SCN-01 (routine Breach survey with homogeneous sensor arrays) may never need Phase~2 or Phase~3; a single adapter or a simple Phase~1 factory is enough.
+\textbf{Weaker fits:} UC-01 (routine Breach survey with homogeneous sensor arrays) may never need Phase~2 or Phase~3; a single adapter or a simple Phase~1 factory is enough.
 
 \section{Summary}
 \label{sec:boundary_factory_summary}
 
 The Boundary Factory provides a type-safe gateway for instantiating objects in an external architectural layer. Define the Factory Port and Product Interface in the Application Core; implement creation in an outer-layer adapter where concrete classes live. The core calls \texttt{create} with business keys; the adapter performs selection and construction. The pattern applies on \textbf{both sides} of the hexagon---outbound infrastructure adapters and inbound presentation adapters alike.
 
-We met the pattern in Chapter~\ref{ch:hexagonal} as \texttt{SensorDriverFactory}; this chapter named it, traced factory evolution from a pragmatic \texttt{switch} through registry and plugin discovery on that primary example, and showed the same Phase~1 shape for SCN-02, SCN-04, and SCN-06 in Section~\ref{sec:boundary_factory_further_examples}.
+We met the pattern in Chapter~\ref{ch:hexagonal} as \texttt{SensorDriverFactory}; this chapter named it, traced factory evolution from a pragmatic \texttt{switch} through registry and plugin discovery on that primary example, and showed the same Phase~1 shape for UC-02, UC-04, and UC-06 in Section~\ref{sec:boundary_factory_further_examples}.
 
 When the core needs an object from outside, treat the request as crossing a border on purpose. The Boundary Factory keeps that crossing explicit, testable, and aligned with ports and adapters.

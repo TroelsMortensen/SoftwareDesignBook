@@ -3,7 +3,7 @@
 
 This chapter teaches \textit{data-centric three-layered architecture}: a classic way to structure business applications where the relational database schema is the anchor and software is built in layers on top of it.\autocite{microsoft2003layered,microsoftThreeTier} We separate the system into \textit{presentation}, \textit{business logic}, and \textit{data access}, so each part has a clear responsibility. In Java packages we often use the names \texttt{presentation}, \texttt{application} (for the business logic layer), and \texttt{persistence} (for the data access layer).
 
-In this chapter, I use the \texttt{Abyssal Watch} case study with two running examples: the \textbf{write} use case \texttt{Confirm First Kaiju Detection} (SCN-02) and the \textbf{read} use case \texttt{View Mission Kaiju Briefing}. If you read the 2-layered chapter first (Chapter~\ref{ch:2_layered}), you may have introduced a standalone \texttt{entities} package shared by presentation and persistence. In the classic three-layer style, table-shaped persistence entities live \textit{inside} the data access layer instead; I explain that refinement in Section~\ref{sec:three_layered_entities_refinement}. Though, either approach is valid.
+In this chapter, I use the \texttt{Abyssal Watch} case study with two running examples: the \textbf{write} use case \texttt{Confirm First Kaiju Detection} (UC-02) and the \textbf{read} use case \texttt{View Mission Kaiju Briefing} (UC-08). If you read the 2-layered chapter first (Chapter~\ref{ch:2_layered}), you may have introduced a standalone \texttt{entities} package shared by presentation and persistence. In the classic three-layer style, table-shaped persistence entities live \textit{inside} the data access layer instead; I explain that refinement in Section~\ref{sec:three_layered_entities_refinement}. Though, either approach is valid.
 
 I call this style "data-centric three-layered architecture", but if you look up the term "three-layered architecture" online, you will often find a description which matches closer to the Hexagonal Architecture style (Chapter~\ref{ch:hexagonal}). I am trying to stay true to the original approach.
 
@@ -258,7 +258,7 @@ Neither approach is necessarily better, the situations may vary, personal prefer
 
 I think we have the three layers in place, and I hope their responsibilities are clear by now. Same for the package layout, at least at a high level. Time for some code.
 
-We will walk through a small REST-like Web API for \texttt{Add New Scout Vessel} (SCN-07), and we will do it bottom-up: schema first, then entities, DAOs, service, and finally the controller. Figure~\ref{fig:three_layered_scout_packages} shows the packages we touch. Nothing exotic: the same three layer roots as before, with entities and DAOs under persistence, and a service under application.
+We will walk through a small REST-like Web API for \texttt{Add New Scout Vessel} (UC-07), and we will do it bottom-up: schema first, then entities, DAOs, service, and finally the controller. Figure~\ref{fig:three_layered_scout_packages} shows the packages we touch. Nothing exotic: the same three layer roots as before, with entities and DAOs under persistence, and a service under application.
 
 \needspace{12\baselineskip}
 \begin{figure}[h]
@@ -282,7 +282,7 @@ We will walk through a small REST-like Web API for \texttt{Add New Scout Vessel}
 \subsection{Database Schema}
 \label{sec:three_layered_scout_schema}
 
-Because we build bottom-up, we start with the tables. For SCN-07 I only need two of them, plus one foreign key: every Scout Vessel belongs to a Command Carrier. The carrier also has a \texttt{deployment\_capacity}. That number will become policy in the service later (\texttt{INV-03}).
+Because we build bottom-up, we start with the tables. For UC-07 I only need two of them, plus one foreign key: every Scout Vessel belongs to a Command Carrier. The carrier also has a \texttt{deployment\_capacity}. That number will become policy in the service later (\texttt{INV-03}).
 
 A simplified relational sketch:
 
@@ -329,7 +329,7 @@ public class ScoutVessel
 
 With entities in place, the data access layer exposes DAO interfaces (Chapter~\ref{ch:data_access_object}). You usually get one interface per database table. The application layer depends on those contracts. JDBC, SQL, and connection handling stay in \texttt{persistence.jdbc}. I omit those implementations here on purpose---we care about the seams between layers, not the SQL text.
 
-In this style the DAO methods are often \textit{provider-shaped}: they look like what the database already offers (\texttt{findById}, \texttt{save}, a count by foreign key). We designed them from the tables, not from a use-case vocabulary invented first. Code snippet~\ref{lst:three-layered-scout-dao} shows only what SCN-07 needs. I keep the interfaces small, and omit unused methods for brevity.
+In this style the DAO methods are often \textit{provider-shaped}: they look like what the database already offers (\texttt{findById}, \texttt{save}, a count by foreign key). We designed them from the tables, not from a use-case vocabulary invented first. Code snippet~\ref{lst:three-layered-scout-dao} shows only what UC-07 needs. I keep the interfaces small, and omit unused methods for brevity.
 
 \needspace{16\baselineskip}
 \vspace{0.75\baselineskip}
@@ -405,7 +405,7 @@ The database is good at \textbf{structural integrity}. Foreign keys (a \texttt{c
 
 The business layer is where \textbf{policy} belongs: capacity checks, clear validation messages, and the sequence of steps in the use case. Intent is easier to read there. Prefer not to hide policy in triggers or stored procedures (Section~\ref{sec:three_layered_guardrails} and Section~\ref{sec:three_layered_database_responsibilities}). Those tend to surprise the next developer who only reads the Java.
 
-For SCN-07 the split is concrete. The service should refuse an assignment when the carrier is already at capacity, and say so with an application-level error. The foreign key still rejects a missing carrier if something slips past. Friendly messages come from the service. 
+For UC-07 the split is concrete. The service should refuse an assignment when the carrier is already at capacity, and say so with an application-level error. The foreign key still rejects a missing carrier if something slips past. Friendly messages come from the service. 
 
 So, while relational databases can do a lot more than just store data, it is generally not a good idea to let them do all the work. It is better to keep the business logic in the business layer, and let the database do the simpler job of just storing the data.
 
@@ -469,7 +469,7 @@ public final class ScoutVesselService
 \label{lst:three-layered-scout-vessel-service-shell}
 \end{minipage}
 
-The \texttt{add} in Code snippet~\ref{lst:three-layered-scout-vessel-service-shell} is the interesting part for SCN-07. After some basic checks, it loads the carrier, counts how many Scout Vessels are already assigned, and only then builds and saves a new row. That capacity comparison is \texttt{INV-03} written as ordinary Java.
+The \texttt{add} in Code snippet~\ref{lst:three-layered-scout-vessel-service-shell} is the interesting part for UC-07. After some basic checks, it loads the carrier, counts how many Scout Vessels are already assigned, and only then builds and saves a new row. That capacity comparison is \texttt{INV-03} written as ordinary Java.
 
 \needspace{22\baselineskip}
 \vspace{0.75\baselineskip}
@@ -570,7 +570,7 @@ private void validateInput(
 \label{lst:three-layered-scout-vessel-service-validate}
 \end{minipage}
 
-Read Code snippets~\ref{lst:three-layered-scout-vessel-service-shell}--\ref{lst:three-layered-scout-vessel-service-validate} as one class. Reject nonsense early, refuse an overcrowded carrier with a clear exception, then persist. That is the whole write path for SCN-07 in the application layer.
+Read Code snippets~\ref{lst:three-layered-scout-vessel-service-shell}--\ref{lst:three-layered-scout-vessel-service-validate} as one class. Reject nonsense early, refuse an overcrowded carrier with a clear exception, then persist. That is the whole write path for UC-07 in the application layer.
 
 \subsection{Presentation Layer}
 \label{sec:three_layered_scout_controller}
@@ -718,7 +718,7 @@ The same pattern appears in \texttt{Abyssal Watch}: \texttt{MissionService} (bri
 \subsection{Sibling Helpers Inside the Business Layer}
 \label{sec:three_layered_sublayers_roles}
 
-When logic is real business concern but clutters a service, use sibling packages by \textit{kind} of work: \texttt{factory} (construction and invariants), \texttt{assembler} (combining data for a use case or view), and \texttt{shared} (cross-use-case linkage). A \texttt{KaijuFactory} can enforce \texttt{INV-04}; \texttt{MissionBriefingAssembler} can build the briefing view in Code snippet~\ref{lst:three-layered-get-briefing-service}; triangulation fusion for \texttt{SCN-03} may live in another \texttt{assembler}. Services still own transaction boundaries and DAO calls.
+When logic is real business concern but clutters a service, use sibling packages by \textit{kind} of work: \texttt{factory} (construction and invariants), \texttt{assembler} (combining data for a use case or view), and \texttt{shared} (cross-use-case linkage). A \texttt{KaijuFactory} can enforce \texttt{INV-04}; \texttt{MissionBriefingAssembler} can build the briefing view in Code snippet~\ref{lst:three-layered-get-briefing-service}; triangulation fusion for \texttt{UC-03} may live in another \texttt{assembler}. Services still own transaction boundaries and DAO calls.
 
 \textbf{Optional evolution:} when a service method such as \texttt{confirmDetection} accumulates many parameters, Fowler's \textit{Introduce Parameter Object} refactor groups them into one type.\autocite{fowler2018refactoring} That is an alternative to growing a long parameter list; defer it until the signature is genuinely hard to read. \todoinref{add reference to Object Parameter Pattern chapter when written}
 
@@ -908,7 +908,7 @@ Dependency rules:
 \section{Assembling Data for Views}
 \label{sec:three_layered_view_assembly}
 
-Read screens often need joined or aggregated data, not a single entity row. We use \texttt{View Mission Kaiju Briefing} as the running read example: for a \texttt{MissionId}, the UI shows mission status, linked Kaiju codename and classification, and the origin breach label---data drawn from \texttt{mission}, \texttt{kaiju}, and \texttt{breach}.
+Read screens often need joined or aggregated data, not a single entity row. We use \texttt{View Mission Kaiju Briefing} (UC-08) as the running read example: for a \texttt{MissionId}, the UI shows mission status, linked Kaiju codename and classification, and the origin breach label---data drawn from \texttt{mission}, \texttt{kaiju}, and \texttt{breach}.
 
 Both assembly strategies below produce the same \texttt{MissionKaijuBriefingView} (Code snippet~\ref{lst:three-layered-briefing-dao}); they differ in \textit{where} joins and composition happen.\autocite{microsoft2003layered} Figure~\ref{fig:three_layered_briefing_assembly} contrasts the two paths.
 
@@ -1046,7 +1046,7 @@ public class MissionBriefingController
 
 \textbf{Approach B} (Code snippets~\ref{lst:three-layered-get-briefing-service} and~\ref{lst:three-layered-briefing-controller}) suits the same view when policy and reuse matter: briefing rules (for example allowed mission states) stay in the service; data access stays entity-oriented. Costs: more DAO calls unless carefully batched; more coordination code---mitigate with \texttt{MissionBriefingAssembler}.
 
-For \texttt{SCN-03 Multi-Scout Triangulation}, non-trivial fusion rules often push assembly into the business layer with a dedicated \texttt{assembler}, even when some sensor reads still come from specialized DAO queries.
+For \texttt{UC-03 Multi-Scout Triangulation}, non-trivial fusion rules often push assembly into the business layer with a dedicated \texttt{assembler}, even when some sensor reads still come from specialized DAO queries.
 
 \subsection{SQL Pitfalls When the Business Layer Orchestrates Reads}
 \label{sec:three_layered_sql_pitfalls}

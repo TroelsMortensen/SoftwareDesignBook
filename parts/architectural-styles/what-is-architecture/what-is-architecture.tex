@@ -96,7 +96,7 @@ The rest of this chapter, and the architectural styles that follow, are systemat
 
 Why invest in architecture at all? In a small school project, with a few hundred lines that confirm a Kaiju detection and write a JSON file, architecture barely matters. We can rewrite the program in an afternoon. But, as Abyssal Watch grows to tens or hundreds of thousands of lines, with Scout Vessel telemetry, mission lifecycle rules, and multiple operator clients, the same casual structure becomes expensive.
 
-If confirming a Kaiju (SCN-02) requires rewriting the user interface every time we change how Breaches are stored, the cost of change rises with every feature. Architecture is an investment that aims to keep that cost flatter over time: a database swap should not force us to rewrite INV-04 (the business rule stating that a Kaiju must reference exactly one origin Breach), and a new Web API should not force us to reimplement mission completion gates.
+If confirming a Kaiju (UC-02) requires rewriting the user interface every time we change how Breaches are stored, the cost of change rises with every feature. Architecture is an investment that aims to keep that cost flatter over time: a database swap should not force us to rewrite INV-04 (the business rule stating that a Kaiju must reference exactly one origin Breach), and a new Web API should not force us to reimplement mission completion gates.
 
 \begin{figure}[htbp]
     \centering
@@ -448,7 +448,7 @@ Abyssal Watch has the same kind of rules, only in our domain language:
 
 \begin{itemize}
     \item \textbf{INV-03 (Carrier capacity):} a Command Carrier cannot have more deployed Scout Vessels than its \texttt{DeploymentCapacity}.
-    \item \textbf{INV-04 (Kaiju origin link):} when we confirm a first detection (SCN-02), a Kaiju must reference exactly one origin Breach.
+    \item \textbf{INV-04 (Kaiju origin link):} when we confirm a first detection (UC-02), a Kaiju must reference exactly one origin Breach.
     \item \textbf{INV-05 (Mission completion gate):} a Mission cannot transition to \texttt{Completed} until all deployed Scout Vessels are recovered or declared lost.
     \item \textbf{Lifecycle guard:} a mission may move from Briefed to Deployed only if the planned deployments fit the selected Command Carrier's capacity.
 \end{itemize}

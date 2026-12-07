@@ -25,8 +25,8 @@ I will, however, try to minimize references to hexagonal architecture, and other
 
 In this chapter we use the \texttt{Abyssal Watch} case study with two running examples:
 \begin{itemize}
-    \item \textbf{SCN-03 --- Triangulate Kaiju Position:} fuse multiple sensor readings into an estimated area (geometry and data fusion),
-    \item \textbf{SCN-04 --- Reconcile Mission Telemetry:} merge partially uplinked observations when a Scout Vessel docks (sync and deduplication).
+    \item \textbf{UC-03 --- Triangulate Kaiju Position:} fuse multiple sensor readings into an estimated area (geometry and data fusion),
+    \item \textbf{UC-04 --- Reconcile Mission Telemetry:} merge partially uplinked observations when a Scout Vessel docks (sync and deduplication).
 \end{itemize}
 
 The first example revisits triangulation from Chapter~\ref{ch:hexagonal} through an FCIS lens: we extract pure geometry and fusion into the core and apply it \textbf{without} a dedicated service class at first. The second example introduces a \textbf{new} retrieval-time problem---intermittent uplink during mission closure---that has not appeared in prior chapters.
@@ -452,9 +452,9 @@ Initially, this "core" may even just be pure functions in the same file. In Java
 
 This is an improvement over the fat-controller risk from Chapter~\ref{ch:2_layered}: the controller may still own I/O, but it delegates rules and transformations to honest pure functions. Sensor polling, JDBC, and HTTP response mapping are shell work regardless of whether they sit in a controller or a service.
 
-When the same behaviour must be reachable from a Web API, a CLI job, and a GUI button, we promote the sandwich into a shared \textbf{application service}, i.e. use case layer, and thin out the entry points. Section~\ref{sec:fcis_evolution_service} shows that step using SCN-04.
+When the same behaviour must be reachable from a Web API, a CLI job, and a GUI button, we promote the sandwich into a shared \textbf{application service}, i.e. use case layer, and thin out the entry points. Section~\ref{sec:fcis_evolution_service} shows that step using UC-04.
 
-\section{Example: Triangulate Kaiju Position (SCN-03)}
+\section{Example: Triangulate Kaiju Position (UC-03)}
 \label{sec:fcis_example_triangulation}
 
 This example revisits the triangulation use case from Chapter~\ref{ch:hexagonal}---our \textbf{known} example. We suspect a Kaiju has left a Breach; multiple sensors in the area return direction and distance readings. Hardware cannot give a single point---each reading has uncertainty---so the core converts readings into \textit{annular sectors} (direction and distance ranges) and fuses them to narrow the likely position to a small \texttt{EstimatedArea} polygon.
@@ -947,7 +947,7 @@ Together, Code snippets~\ref{lst:fcis-triangulation-test-to-annular-sectors} and
 
 If sector-conversion rules change (new weighting for thermal sensors, for example) you edit \texttt{toAnnularSectors} and its tests. If fusion rules change, you edit \texttt{estimateArea}. Sensor driver protocols can change independently in the controller. When a CLI batch job also needs coordinate lock, extract the sandwich into a service as in Section~\ref{sec:fcis_evolution_service}.
 
-\section{Example: Reconcile Mission Telemetry (SCN-04)}
+\section{Example: Reconcile Mission Telemetry (UC-04)}
 \label{sec:fcis_example_reconciliation}
 
 This is our \textbf{new} example. During the \texttt{Retrieval} phase of a mission, Scout Vessel \texttt{S-402 ``Mantis''} was on its way back to the Command Carrier. While still deployed, it sent sensor readings to the carrier over a wireless link---an \emph{uplink}. That link was \emph{intermittent}: it worked for a while, then dropped. As a result, only part of the mission data reached the carrier in real time.
@@ -1320,7 +1320,7 @@ Changing the deduplication window or the keep-stronger rule is a one-file change
 \section{When Entry Points Multiply: Adding a Service Layer}
 \label{sec:fcis_evolution_service}
 
-The two-layer shape is a good start, but it does not scale when the \textbf{same use case} must be triggered from several places. Suppose SCN-04 reconciliation must run from:
+The two-layer shape is a good start, but it does not scale when the \textbf{same use case} must be triggered from several places. Suppose UC-04 reconciliation must run from:
 \begin{itemize}
     \item the REST endpoint in Code snippet~\ref{lst:fcis-reconciliation-shell},
     \item a CLI import when a dock upload file lands on the Command Carrier,
@@ -1426,7 +1426,7 @@ public final class MissionTelemetryController
 \captionof{codesnippet}{Thin delivery adapter after service extraction}
 \label{lst:fcis-reconciliation-controller-thin}
 
-A CLI handler follows the same pattern: parse arguments, call \texttt{service.reconcile(...)}, print or log the result. Triangulation (SCN-03) promotes the same way when a batch job or second API also needs coordinate lock.
+A CLI handler follows the same pattern: parse arguments, call \texttt{service.reconcile(...)}, print or log the result. Triangulation (UC-03) promotes the same way when a batch job or second API also needs coordinate lock.
 
 \subsection{What Stayed Pure}
 \label{sec:fcis_evolution_pure_unchanged}
@@ -1499,8 +1499,8 @@ Stage one splits the tree into \texttt{core} and \texttt{shell}. Under \texttt{c
 
 Figure~\ref{fig:fcis_package_layout_simple} maps onto the two examples in this chapter:
 \begin{itemize}
-    \item \textbf{SCN-03:} \texttt{shell.presentation.web.TriangulationController} loads sensors through \texttt{shell.persistence}, polls via \texttt{shell.infrastructure.sensordrivers}, assembles \texttt{TriangulationInput}, then calls \texttt{core.triangulation}.
-    \item \textbf{SCN-04:} \texttt{shell.presentation.web.MissionTelemetryController} reads through \texttt{ObservationDao} and \texttt{DockUploadReader} (when added), maps to \texttt{ObservationSnapshot}, then calls \texttt{core.telemetry}.
+    \item \textbf{UC-03:} \texttt{shell.presentation.web.TriangulationController} loads sensors through \texttt{shell.persistence}, polls via \texttt{shell.infrastructure.sensordrivers}, assembles \texttt{TriangulationInput}, then calls \texttt{core.triangulation}.
+    \item \textbf{UC-04:} \texttt{shell.presentation.web.MissionTelemetryController} reads through \texttt{ObservationDao} and \texttt{DockUploadReader} (when added), maps to \texttt{ObservationSnapshot}, then calls \texttt{core.telemetry}.
 \end{itemize}
 
 API request and response types (\texttt{TriangulationRequest}, \texttt{EstimatedArea}, \texttt{ReconcileTelemetryRequest}) belong in \texttt{shell.presentation.web} with the controllers that use them---not in \texttt{core} or \texttt{core.domain}. If many delivery adapters later share the same HTTP contracts, you can extract a \texttt{shell.dtos} or root \texttt{dtos} package as in Chapter~\ref{ch:three_layered}; the simple layout keeps them beside the controllers.
@@ -1573,7 +1573,7 @@ After Section~\ref{sec:fcis_evolution_service}, impure code stays under \texttt{
 \label{fig:fcis_package_layout_evolved}
 \end{figure}
 
-Entity-to-snapshot mapping and the imperative sandwich move to \texttt{shell.application}; \texttt{shell.delivery} maps HTTP or CLI types to service parameters only. API DTOs move with the controllers from \texttt{shell.presentation.web} to \texttt{shell.delivery.web}. \texttt{KaijuPositionEstimator} and \texttt{TelemetryReconciler} are identical to stage one (Section~\ref{sec:fcis_evolution_pure_unchanged}). SCN-03 promotes to \texttt{TriangulateKaijuPositionService} the same way SCN-04 promotes to \texttt{ReconcileMissionTelemetryService}.
+Entity-to-snapshot mapping and the imperative sandwich move to \texttt{shell.application}; \texttt{shell.delivery} maps HTTP or CLI types to service parameters only. API DTOs move with the controllers from \texttt{shell.presentation.web} to \texttt{shell.delivery.web}. \texttt{KaijuPositionEstimator} and \texttt{TelemetryReconciler} are identical to stage one (Section~\ref{sec:fcis_evolution_pure_unchanged}). UC-03 promotes to \texttt{TriangulateKaijuPositionService} the same way UC-04 promotes to \texttt{ReconcileMissionTelemetryService}.
 
 \section{Testing the Functional Core}
 \label{sec:fcis_testing}

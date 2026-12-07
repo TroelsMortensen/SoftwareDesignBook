@@ -10,7 +10,7 @@ The first half of the chapter builds the basic pattern, up to and including how 
 \section{The Problem}
 \label{sec:dao_problem}
 
-Suppose we register a new Scout Vessel against a Command Carrier (SCN-07). Somewhere we must \texttt{INSERT} a row, count how many vessels already sit on that carrier (INV-03), and later \texttt{SELECT} by id. If that SQL lives inside the use-case method, persistence and capacity policy share one file---and several kinds of pain follow quickly:
+Suppose we register a new Scout Vessel against a Command Carrier (UC-07). Somewhere we must \texttt{INSERT} a row, count how many vessels already sit on that carrier (INV-03), and later \texttt{SELECT} by id. If that SQL lives inside the use-case method, persistence and capacity policy share one file---and several kinds of pain follow quickly:
 
 \begin{itemize}
     \item Schema changes ripple into business code: rename a column, and the capacity rule class is suddenly a JDBC edit.
@@ -104,7 +104,7 @@ With the methods somewhat in place, let's sketch the general DAO interface, see 
 
 You will almost always need these five methods, and they are fairly safe to add right away. Or you can expand as needed. Then comes potentially several other "finder"-methods, to find entities by various criteria. These are the "custom" methods for specific DAOs, and not part of the standard CRUD operations.
 
-Finally, you may also add more specific methods, to handle more complex queries or answer different questions, which would be expensive to answer outside of the database, such as the method we use in the below concrete example: \texttt{countByCarrierId}, which returns a count of how many Scout Vessels are on a given Command Carrier.
+Finally, you may also add more specific methods, to handle more complex queries or answer different questions, which would be expensive to answer outside of the database. For example the method we use in the below concrete example: \texttt{countByCarrierId()}, which returns a count of how many Scout Vessels are on a given Command Carrier.
 \end{minipage}%
 \hfill
 \begin{minipage}[t]{0.38\textwidth}
@@ -149,13 +149,13 @@ Finally, you may also add more specific methods, to handle more complex queries 
 \vspace{0pt}
 \setlength{\parindent}{15pt}%
 \indent
-We can then add an implementation of the interface, see Figure~\ref{fig:dao_implementation}. The class is just generically named, but do use a more explicit name, like JdbcScoutVesselDao or InMemoryScoutVesselDao. And I have added the \texttt{Entity} class as well. There is a dependency from \texttt{DAO} interface to \texttt{Entity}, because the DAO needs to work with the Entity. The \texttt{DaoImpl} class then also indirectly depends on the \texttt{Entity} class, through the dependency on the interface. This makes sense, as the \texttt{DaoImpl} also needs to work with the Entity: receiving it as a parameter to update the database, or converting a database row to an Entity object.
+We can then add an implementation of the interface, see Figure~\ref{fig:dao_implementation}. The implementing class is just generically named, you should of course use a more explicit name, like JdbcScoutVesselDao or InMemoryScoutVesselDao. And I have added the \texttt{Entity} class as well. There is a dependency from \texttt{DAO} interface to \texttt{Entity}, because the DAO needs to work with the Entity. The \texttt{DaoImpl} class also depends on the \texttt{Entity} class. This makes sense, as the \texttt{DaoImpl} needs to work with the Entity: receiving it as a parameter to update the database, or converting a database row to an Entity object.
 
-The pattern is essentially done, now, with Figure~\ref{fig:dao_implementation} showing the implementation class. You just duplicate this for each table you need to persist.
+The pattern is essentially done, now, with Figure~\ref{fig:dao_implementation} showing the implementation class and entity. You just duplicate this for each table you need to interact with.
 
 In the final version, Figure~\ref{fig:dao_service}, I also show service classes that use one or more DAOs to achieve a specific use case. \texttt{EntityA} and \texttt{EntityB} stand in for two different tables, each with its own DAO.
 
-The concrete JDBC classes adapt the database API to the interfaces the service prefers---the same idea as the Adapter pattern (Chapter~\ref{ch:adapter_pattern})\todo[inline, color=orange!100, size=\scriptsize]{TODO-IN-REF: Adapter pattern chapter}, aimed at data access.\autocite{mediumDao}
+The concrete JDBC classes adapt the database API to the interfaces, which defines what functionality the persistence layer exposes---an idea similar to the Adapter pattern (Chapter~\ref{ch:adapter_pattern})\todo[inline, color=orange!100, size=\scriptsize]{TODO-IN-REF: Adapter pattern chapter}, just here aimed at data access.\autocite{mediumDao}
 \end{minipage}%
 \hfill
 \begin{minipage}[t]{0.38\textwidth}
@@ -230,6 +230,7 @@ The concrete JDBC classes adapt the database API to the interfaces the service p
     
         % Straight vertical implementation arrow: from daoimpl.north up to dao.south's y-level
         \draw[implements] (daoimpl.north) -- (daoimpl.north |- dao.south);
+        \draw[depends] (daoimpl.west) -- (daoimpl.west -| entity.east);
     
         % Straight vertical dependency arrow: from dao.south's y-level down to entity.north
         \draw[depends] (entity.north |- dao.south) -- (entity.north);
@@ -326,17 +327,17 @@ The concrete JDBC classes adapt the database API to the interfaces the service p
     
         % First DAO interface and implementation
         \node[umlinterface] (dao1) {
-            {\centering\textbf{<<interface>>}\par\textbf{DAO1}\par}
+            {\centering\textbf{<<interface>>}\par\textbf{DaoA}\par}
             \nodepart{second}
-            \textit{+ findById(id : IdA) : Entity1}\\
-            \textit{+ findBy(criteria : Criteria) : List<Entity1>}\\
-            \textit{+ create(entity : Entity1) : IdA}\\
-            \textit{+ update(entity : Entity1) : void}\\
+            \textit{+ findById(id : IdA) : EntityA}\\
+            \textit{+ findBy(criteria : Criteria) : List<EntityA>}\\
+            \textit{+ create(entity : EntityA) : IdA}\\
+            \textit{+ update(entity : EntityA) : void}\\
             \textit{+ deleteById(id : IdA) : void}
         };
     
         \node[umlclass, below right=1.25cm and -3.5cm of dao1] (dao1impl) {
-            {\centering\textbf{DaoImpl1}\par}
+            {\centering\textbf{DaoImplA}\par}
             \nodepart{second}
             \strut
             \nodepart{third}
@@ -348,17 +349,17 @@ The concrete JDBC classes adapt the database API to the interfaces the service p
     
         % Second DAO interface and implementation (squeezed closer to DAO1)
         \node[umlinterface, right=0.7cm of dao1] (dao2) {
-            {\centering\textbf{<<interface>>}\par\textbf{DAO2}\par}
+            {\centering\textbf{<<interface>>}\par\textbf{DaoB}\par}
             \nodepart{second}
-            \textit{+ findById(id : IdB) : Entity2}\\
-            \textit{+ findBy(criteria : Criteria) : List<Entity2>}\\
-            \textit{+ create(entity : Entity2) : IdB}\\
-            \textit{+ update(entity : Entity2) : void}\\
+            \textit{+ findById(id : IdB) : EntityB}\\
+            \textit{+ findBy(criteria : Criteria) : List<EntityB>}\\
+            \textit{+ create(entity : EntityB) : IdB}\\
+            \textit{+ update(entity : EntityB) : void}\\
             \textit{+ deleteById(id : IdB) : void}
         };
     
         \node[umlclass, below left=1.25cm and -3.5cm of dao2] (dao2impl) {
-            {\centering\textbf{DaoImpl2}\par}
+            {\centering\textbf{DaoImplB}\par}
             \nodepart{second}
             \strut
             \nodepart{third}
@@ -370,17 +371,17 @@ The concrete JDBC classes adapt the database API to the interfaces the service p
     
         % Outer entities on level with DaoImpl1 and DaoImpl2
         \node[umlentity, left=1cm of dao1impl] (entity1) {
-            {\centering\textbf{Entity1}\par}
+            {\centering\textbf{EntityA}\par}
             \nodepart{second}
-    - id : String
+    - id : IdA
             \nodepart{third}
             \strut
         };
     
         \node[umlentity, right=1cm of dao2impl] (entity2) {
-            {\centering\textbf{Entity2}\par}
+            {\centering\textbf{EntityB}\par}
             \nodepart{second}
-    - id : String
+    - id : IdB
             \nodepart{third}
             \strut
         };
@@ -388,6 +389,8 @@ The concrete JDBC classes adapt the database API to the interfaces the service p
         % Straight vertical dependency arrows: DAO1 -> Entity1 and DAO2 -> Entity2
         \draw[depends] (entity1.north |- dao1.south) -- (entity1.north);
         \draw[depends] (entity2.north |- dao2.south) -- (entity2.north);
+        \draw[depends] (entity1.east -| dao1impl.west) -- (entity1.east);
+        \draw[depends] (entity2.west -| dao2impl.east) -- (entity2.west);
     
         % Database centered below both DAO implementations
         \node[umldb, below=1.6cm of $(dao1impl.south)!0.5!(dao2impl.south)$] (db) {DB};
@@ -436,12 +439,12 @@ We stay with relational examples below. Other stores are possible; the interface
 \section{Applying the pattern}
 \label{sec:dao_applying}
 
-Now that we have the general structure of the DAO pattern, let's apply it to Abyssal Watch. 
+Now that we have the general structure of the DAO pattern, let's apply it to Abyssal Watch. We will use UC-07 as an example, which is about adding a new Scout Vessel to a Command Carrier. There is a rule about the maximum number of vessels a Command Carrier can have, and we need to check that before adding a new vessel. This is helped along with a dedicated method on the Scout Vessel DAO: \texttt{countByCarrierId()}.
 
 \subsection{The DAO Interface}
 \label{sec:dao_interface}
 
-SCN-07 needs more than blind CRUD. We must look vessels up, insert them, and count how many already sit on a carrier. So the interface is specific to Scout Vessels, and it already includes that capacity-oriented query.
+UC-07 needs more than blind CRUD. We must look vessels up, insert them, and count how many already sit on a carrier. So the interface is specific to Scout Vessels, and it already includes that capacity-oriented query.
 
 You may wonder why we do not write one shared interface, with the entity and id types filled in per table. Java allows it, but I prefer one explicit interface per table. An explicit \texttt{ScoutVesselDao} states exactly which operations exist for Scout Vessels and with which id type. It can also grow methods only Scout Vessels need, like the count below, or leave out operations a table should not offer, such as deleting rows that must be kept for history.
 
@@ -482,7 +485,7 @@ A few contracts sit behind those signatures, and they matter more than the metho
 \subsection{The design}
 \label{sec:dao_design}
 
-Figure~\ref{fig:dao_abyssal_structure} is the same shape as Figure~\ref{fig:dao_service}, renamed for SCN-07: one service that registers a Scout Vessel, two table-oriented DAOs, JDBC implementations, and empty entity types for the rows those interfaces move.
+Figure~\ref{fig:dao_abyssal_structure} is the same shape as Figure~\ref{fig:dao_service}, renamed for UC-07: one service that registers a Scout Vessel, two table-oriented DAOs, JDBC implementations, and empty entity types for the rows those interfaces move.
 
 
 
@@ -658,7 +661,7 @@ Figure~\ref{fig:dao_abyssal_structure} is the same shape as Figure~\ref{fig:dao_
 
 
     }
-    \caption{SCN-07 class view: \texttt{ScoutVesselService} uses
+    \caption{UC-07 class view: \texttt{ScoutVesselService} uses
         \texttt{ScoutVesselDao} and \texttt{CommandCarrierDao};
         JDBC classes implement the interfaces; empty entities are
         the table-shaped types on those contracts.}
@@ -913,7 +916,7 @@ Everything JDBC-specific now lives in one class: the SQL text, the connection ha
 \subsection{Calling the DAO}
 \label{sec:dao_calling}
 
-What does all this buy the caller? Let's look at the heart of SCN-07, the \texttt{add} method in the \texttt{ScoutVesselService} (Code snippet~\ref{lst:dao-service-add}). The service receives both DAO interfaces through its constructor, which I omit here. The full class, including input validation, is shown in the three-layered chapter (Section~\ref{sec:three_layered_scout_service}).
+What does all this buy the caller? Let's look at the heart of UC-07, the \texttt{add} method in the \texttt{ScoutVesselService} (Code snippet~\ref{lst:dao-service-add}). The service receives both DAO interfaces through its constructor, which I omit here. The full class, including input validation, is shown in the three-layered chapter (Section~\ref{sec:three_layered_scout_service}).
 
 \needspace{20\baselineskip}
 \vspace{0.75\baselineskip}
