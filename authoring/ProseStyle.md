@@ -3,7 +3,7 @@
 Use this file whenever you write or rewrite **chapter prose** in this book (LaTeX under `parts/`). It is the voice contract for human and AI authors.
 
 For **code listings**, follow `CodeFormattingRules.md`.
-For **domain names and scenarios**, follow `Case.md`.
+For **domain names**, follow `Case.md`. For **use-case ids** (`UC-xx`), follow `parts/introduction/use-cases.tex`.
 For **LaTeX structure** (labels, `\include`, citations, listings), follow `.cursorrules`.
 
 ---
@@ -46,7 +46,7 @@ Write like a clear spoken lecture that was lightly edited into print:
 > I keep the interfaces small here. But sometimes you may want to group multiple related operations into a single interface.
 
 **Good (why before code):**
-> Because we are building bottom-up, the first design artifact is still the tables. For SCN-07 we need two of them and one foreign key…
+> Because we are building bottom-up, the first design artifact is still the tables. For UC-07 we need two of them and one foreign key…
 
 **Bad (slide notes):**
 > We start with the database because the schema is the blueprint. A Scout Vessel is assigned to one Command Carrier.
@@ -88,7 +88,7 @@ When introducing a concept or walking through a use case:
 3. **Show** — listing, figure, or schema sketch.
 4. **Notice** — one or two observations (trade-off, smell, invariant, dependency direction).
 
-Cross-references (`Section~\ref{…}`, `Code snippet~\ref{…}`, SCN-XX) belong in the prose, but they should not *be* the prose. Prefer teaching first, then pointing:
+Cross-references (`Section~\ref{…}`, `Code snippet~\ref{…}`, UC-XX) belong in the prose, but they should not *be* the prose. Prefer teaching first, then pointing:
 
 > Next, we have the implementation of the port in Code snippet~\ref{…}. It confirms a detection by linking a new Kaiju to its origin Breach…
 
@@ -108,7 +108,7 @@ Step headings (“Step 1…”, “Again, we can simplify…”) are welcome whe
 
 - Teaching *why* before or after *what*.
 - Case-study nouns: Command Carrier, Scout Vessel, Breach, Kaiju, Mission (canonical terms from `Case.md`).
-- Scenario ids when a worked example is a named scenario: `(SCN-07)`.
+- Use-case ids when a worked example is a named catalog entry: `(UC-07)`.
 - Contrasts that teach: inside vs outside; ports vs adapters; requires vs provides; structural integrity vs policy.
 - Soft warnings and smells: “prefer not to…”, “ports and adapter folders are not enough…”, “that friction is a signal…”.
 - Explicit preferences and delayed decisions: “we intentionally start here…”, “we deliberately delay technology choices…”.
