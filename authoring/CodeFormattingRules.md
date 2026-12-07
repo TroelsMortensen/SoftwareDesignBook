@@ -35,9 +35,14 @@ line numbers and code box width can cause awkward auto-wrapping.
 - One field declaration per line.
 - If field type + name is long, split type and name across lines.
 - For method signatures:
-  - If more than one parameter, or one long parameter, use multiline.
-  - Put one parameter per line.
-  - Put closing `)` on its own line.
+  - Default: keep the signature on one line when it fits under the soft maximum
+    (including a single short parameter).
+  - Use multiline only when:
+    - there is more than one parameter, or
+    - a single parameter (or the full signature) would exceed the soft maximum, or
+    - the parameter is annotated and that line approaches the soft maximum
+      (see section 14).
+  - When multiline: one parameter per line; closing `)` on its own line.
 - Keep annotations on separate lines above the declaration.
 
 ## 5) Method Calls and Chains
@@ -204,7 +209,9 @@ Caption guidance:
 For each line/snippet, ask:
 
 1. Is this line over 55 characters?
-2. Is this a signature, declaration, call, or chain that can be verticalized?
+2. If this is a signature, declaration, call, or chain: does it *need*
+   vertical form (length or multi-arg), or would inline still sit under
+   the soft max?
 3. Will this render cleanly with line numbers in the PDF box?
 4. Are logical steps separated with blank lines?
 5. Would a new reader parse this in one pass?

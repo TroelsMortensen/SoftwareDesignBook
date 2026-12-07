@@ -109,12 +109,12 @@ Reuse these names so diagrams stay consistent across chapters.
     },
     associates/.style={
         thick,
-        ->
+        -{Straight Barb[length=7pt, width=6pt]}
     },
     depends/.style={
         dashed,
         thick,
-        ->
+        -{Straight Barb[length=7pt, width=6pt]}
     }
 ]
 ```
@@ -189,9 +189,9 @@ Do **not** duplicate full field lists that already appear in `ridercode` listing
 
 | Relationship | Style | Draw | Arrow meaning |
 | :--- | :--- | :--- | :--- |
-| Realization / implements | `implements` | **from impl → interface** (impl below, arrow up) | dashed, open triangle toward interface |
-| Association / uses | `associates` | **from caller → interface** | solid, open arrow toward the used type |
-| Dependency | `depends` | **from dependent → depended-on** (e.g. DAO → entity, JDBC → DB) | dashed, `->` |
+| Realization / implements | `implements` | **from impl → interface** (impl below, arrow up) | dashed, open triangle (`Triangle[open]`) toward interface |
+| Association / uses | `associates` | **from caller → interface** | solid shaft, filled `Straight Barb` toward the used type |
+| Dependency | `depends` | **from dependent → depended-on** (e.g. DAO → entity, JDBC → DB) | dashed shaft, filled `Straight Barb` toward the depended-on type |
 
 ```latex
 \draw[implements] (daoimpl.north) -- (dao.south);
@@ -334,7 +334,9 @@ Notes:
 - PlantUML or ASCII art when the user asked for a book class diagram (unless they named PlantUML)
 - `\dirtree` for types and relationships
 - Drawing **implements** from interface down to class (wrong direction / wrong arrow)
-- Solid triangle for realization (this book uses **open** triangle, dashed shaft)
+- Solid triangle for realization (this book uses **open** `Triangle`, dashed shaft)
+- Using TikZ `->` for association or dependency (this book uses **`Straight Barb[length=7pt, width=6pt]`**, not the default arrow tip)
+- Open / hollow tips on `associates` or `depends` (only `implements` uses an open triangle)
 - Crowding full attribute lists into overview figures that only need empty boxes
 - Hard-coding absolute coordinates when `positioning` + `calc` would keep the figure editable
 - Forgetting `positioning` then wondering why `below=1cm of x` fails
