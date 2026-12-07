@@ -34,36 +34,53 @@ These concepts are sufficient for an introductory model and are intentionally ke
 \begin{figure}[htbp]
     \centering
     \begin{tikzpicture}[
-        entity/.style={draw, rectangle, rounded corners, align=center, minimum width=2.7cm, minimum height=0.9cm},
-        rel/.style={->, >=stealth, thick}
+        font=\small,
+        entity/.style={draw, rectangle, rounded corners, fill=green!30, align=center, minimum width=2.7cm, minimum height=0.9cm},
+        rel/.style={->, >=stealth, thick},
+        relation label/.style={align=center, font=\footnotesize}
     ]
-        \node[entity] (carrier) at (0, 2.2) {Command Carrier};
-        \node[entity] (scout) at (4.2, 2.2) {Scout Vessel};
-        \node[entity] (crew) at (8.2, 2.2) {Crew Member};
-        \node[entity] (buoy) at (4.2, -0.4) {Detection Buoy};
-        \node[entity] (kaiju) at (8.2, -0.4) {Kaiju};
-        \node[entity] (breach) at (0, -0.4) {Breach};
-        \node[entity] (mission) at (4.2, -2.8) {Mission};
-        \node[entity] (observation) at (8.2, -2.8) {Observation};
+        \node[font=\small\bfseries] at (4, 1) {(a) Mission coordination and deployment};
+        \node[entity] (mission) at (0, 0) {Mission};
+        \node[entity] (carrier) at (0, -2) {Command Carrier};
+        \node[entity] (scout) at (8, -2) {Scout Vessel};
+        \node[entity] (breach) at (0, -4) {Breach};
+        \node[entity] (crew) at (8, -4) {Crew Member};
 
-        \draw[rel] (carrier) -- node[above] {deploys} (scout);
-        \draw[rel] (scout) -- node[above] {contains (manned)} (crew);
-        \draw[rel] (carrier) -- node[left] {monitors} (breach);
-        \draw[rel] (breach) -- node[above] {originates} (kaiju);
-        \draw[rel] (scout) -- node[right] {detects} (kaiju);
-        \draw[rel] (buoy) -- node[above] {detects} (kaiju);
-        \draw[rel] (mission) -- node[left] {coordinates} (carrier);
-        \draw[rel] (mission) -- node[right] {coordinates} (scout);
-        \draw[rel] (mission) -- node[below] {targets} (breach);
-        \draw[rel] (scout) -- node[right] {produces} (observation);
-        \draw[rel] (buoy) -- node[left] {produces} (observation);
-        \draw[rel] (observation) -- node[right] {supports tracking of} (kaiju);
+        \draw[rel] (mission) -- node[relation label, right] {coordinates} (carrier);
+        \draw[rel] (mission.east) -- node[relation label, above] {coordinates} (8, 0) -- (scout.north);
+        \draw[rel] (mission.west) -- (-2.4, 0) -- node[relation label, left] {targets} (-2.4, -4) -- (breach.west);
+        \draw[rel] (carrier) -- node[relation label, above] {deploys} (scout);
+        \draw[rel] (carrier) -- node[relation label, right] {monitors} (breach);
+        \draw[rel] (scout) -- node[relation label, right] {contains\\(manned)} (crew);
+    \end{tikzpicture}
+
+    \par\medskip
+
+    \begin{tikzpicture}[
+        font=\small,
+        entity/.style={draw, rectangle, rounded corners, fill=green!30, align=center, minimum width=2.7cm, minimum height=0.9cm},
+        rel/.style={->, >=stealth, thick},
+        relation label/.style={align=center, font=\footnotesize}
+    ]
+        \node[font=\small\bfseries] at (6, 1) {(b) Sensing and tracking};
+        \node[entity] (scout) at (0, 0) {Scout Vessel};
+        \node[entity] (observation) at (6, 0) {Observation};
+        \node[entity] (buoy) at (12, 0) {Detection Buoy};
+        \node[entity] (kaiju) at (6, -2.8) {Kaiju};
+        \node[entity] (breach) at (12, -2.8) {Breach};
+
+        \draw[rel] (scout) -- node[relation label, above] {produces} (observation);
+        \draw[rel] (buoy) -- node[relation label, above] {produces} (observation);
+        \draw[rel] (scout.south) -- node[relation label, below=6pt] {detects} (kaiju.west);
+        \draw[rel] (buoy.south) -- node[relation label, above=6pt] {detects} (kaiju.north east);
+        \draw[rel] (observation) -- node[relation label, right] {supports\\tracking of} (kaiju);
+        \draw[rel] (breach) -- node[relation label, above] {originates} (kaiju);
     \end{tikzpicture}
     \caption{High-level domain model for the Abyssal Watch case study.}
     \label{fig:case_study_domain_model}
 \end{figure}
 
-The figure in \autoref{fig:case_study_domain_model} is deliberately conceptual: it captures the principal entities and operational relationships, but omits attributes and storage concerns. This level of detail is enough to establish a shared mental model for the rest of the book. \todo{fix the diagram, what even is this}
+In \autoref{fig:case_study_domain_model}, we separate mission coordination and deployment from sensing and tracking so we can follow the relationships without crossing arrows. Scout Vessel and Breach appear in both views; they represent the same domain concepts. The arrows read from subject to object using their labels, not as implementation dependencies. The model is deliberately conceptual: it captures the principal entities and operational relationships, but omits attributes and storage concerns. This level of detail is enough to establish a shared mental model for the rest of the book.
 
 
 \todo{List of all use cases for the Abyssal Watch case study, which has been defined across the book.}
