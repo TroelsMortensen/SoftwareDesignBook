@@ -441,46 +441,6 @@ We stay with relational examples below. Other stores are possible; the interface
 
 Now that we have the general structure of the DAO pattern, let's apply it to Abyssal Watch. We will use UC-07 as an example, which is about adding a new Scout Vessel to a Command Carrier. There is a rule about the maximum number of vessels a Command Carrier can have, and we need to check that before adding a new vessel. This is helped along with a dedicated method on the Scout Vessel DAO: \texttt{countByCarrierId()}.
 
-\subsection{The DAO Interface}
-\label{sec:dao_interface}
-
-UC-07 needs more than blind CRUD. We must look vessels up, insert them, and count how many already sit on a carrier. So the interface is specific to Scout Vessels, and it already includes that capacity-oriented query.
-
-You may wonder why we do not write one shared interface, with the entity and id types filled in per table. Java allows it, but I prefer one explicit interface per table. An explicit \texttt{ScoutVesselDao} states exactly which operations exist for Scout Vessels and with which id type. It can also grow methods only Scout Vessels need, like the count below, or leave out operations a table should not offer, such as deleting rows that must be kept for history.
-
-\needspace{22\baselineskip}
-\vspace{0.75\baselineskip}
-\noindent
-\begin{minipage}{\textwidth}
-\begin{ridercode}{Java}
-public interface ScoutVesselDao
-{
-    ScoutVessel findById(
-        String vesselId
-    );
-
-    String create(ScoutVessel vessel);
-
-    void update(ScoutVessel vessel);
-
-    void deleteById(String vesselId);
-
-    int countByCarrierId(String carrierId);
-}
-\end{ridercode}
-\captionof{codesnippet}{\texttt{ScoutVesselDao} contract}
-\label{lst:dao-scout-vessel-dao}
-\end{minipage}
-
-The listing leaves out the finders that return several vessels, such as \texttt{findByCarrierId}. They appear in the class diagram in the next subsection, and Section~\ref{sec:dao_find_many} discusses them properly.
-
-A few contracts sit behind those signatures, and they matter more than the method names.
-
-\texttt{create} returns the generated id. Callers usually need that key more than a full round-trip copy of the row. Here we assume the database assigns the id. If you generate ids elsewhere---for example a UUID in the application before insert---the interface changes: \texttt{create} may return \texttt{void}, because the caller already holds the id.
-
-\texttt{update} and \texttt{deleteById} return \texttt{void}. If no row matches, they \textbf{throw} an exception, the \texttt{EntityNotFoundException}. Silent success is dangerous: the caller believes data changed (or disappeared) when the database did nothing. Failing loud forces the mistake into the open. The same rule applies to both operations.
-
-\texttt{findById} returns the entity, or throws \texttt{EntityNotFoundException} if no row matches---the same fail-loud idea as \texttt{update} and \texttt{deleteById}. What we do \textit{not} do is return \texttt{null}. A \texttt{null} looks like a perfectly normal return value, nothing in the signature warns the caller, and the mistake surfaces later as a \texttt{NullPointerException}, far away from the lookup that caused it. Section~\ref{sec:dao_exceptions} introduces the exception types, and Section~\ref{sec:dao_miss_on_find} shows another valid way to signal a miss.
 
 \subsection{The design}
 \label{sec:dao_design}
@@ -568,12 +528,12 @@ Figure~\ref{fig:dao_abyssal_structure} is the same shape as Figure~\ref{fig:dao_
         },
         associates/.style={
             thick,
-            ->
+            -{Straight Barb[length=7pt, width=6pt]}
         },
         depends/.style={
             dashed,
             thick,
-            ->
+            -{Straight Barb[length=7pt, width=6pt]}
         }
     ]
 
@@ -601,7 +561,7 @@ Figure~\ref{fig:dao_abyssal_structure} is the same shape as Figure~\ref{fig:dao_
         + deleteById(id : String) : void
     };
 
-    \node[umlclass, below=1.1cm of vesselDao] (vesselJdbc) {
+    \node[umlclass, below right=1.1cm and -5.89cm of vesselDao] (vesselJdbc) {
         {\centering\textbf{JdbcScoutVesselDao}\par}
         \nodepart{second}
         \strut
@@ -609,7 +569,7 @@ Figure~\ref{fig:dao_abyssal_structure} is the same shape as Figure~\ref{fig:dao_
         \strut
     };
 
-    \node[umlclass, below=1.1cm of carrierDao] (carrierJdbc) {
+    \node[umlclass, below left=1.1cm and -3.5cm of carrierDao] (carrierJdbc) {
         {\centering\textbf{JdbcCommandCarrierDao}\par}
         \nodepart{second}
         \strut
@@ -617,8 +577,9 @@ Figure~\ref{fig:dao_abyssal_structure} is the same shape as Figure~\ref{fig:dao_
         \strut
     };
 
-    \draw[implements] (vesselJdbc.north) -- (vesselDao.south);
-    \draw[implements] (carrierJdbc.north) -- (carrierDao.south);
+    % Straight vertical implementation arrows
+    \draw[implements] (vesselJdbc.north) -- (vesselJdbc.north |- vesselDao.south);
+    \draw[implements] (carrierJdbc.north) -- (carrierJdbc.north |- carrierDao.south);
 
     \node[umldb, below=2.25cm of $(vesselJdbc.south)!0.5!(carrierJdbc.south)$] (db)
         {DB};
@@ -638,7 +599,8 @@ Figure~\ref{fig:dao_abyssal_structure} is the same shape as Figure~\ref{fig:dao_
     \draw[associates] (service.south west) -- (vesselDao.north);
     \draw[associates] (service.south east) -- (carrierDao.north);
 
-    \node[umlentity, above=1.5cm of vesselDao.north west, xshift=3.05cm] (vesselEntity) {
+    % Outer entities on level with the JDBC implementations
+    \node[umlentity, left=1cm of vesselJdbc] (vesselEntity) {
         {\centering\textbf{ScoutVessel}\par}
         \nodepart{second}
         \strut
@@ -646,7 +608,7 @@ Figure~\ref{fig:dao_abyssal_structure} is the same shape as Figure~\ref{fig:dao_
         \strut
     };
 
-    \node[umlentity, above=2.0cm of carrierDao.north east, xshift=-1.8cm] (carrierEntity) {
+    \node[umlentity, right=1cm of carrierJdbc] (carrierEntity) {
         {\centering\textbf{CommandCarrier}\par}
         \nodepart{second}
         \strut
@@ -654,8 +616,11 @@ Figure~\ref{fig:dao_abyssal_structure} is the same shape as Figure~\ref{fig:dao_
         \strut
     };
 
-\draw[depends] ($(vesselDao.north west)!0.25!(vesselDao.north east)$) -- (vesselEntity.south);
-\draw[depends] ($(carrierDao.north east)!0.25!(carrierDao.north west)$) -- (carrierEntity.south);
+    % Dependencies: DAO interfaces and JDBC classes -> entities
+    \draw[depends] (vesselEntity.north |- vesselDao.south) -- (vesselEntity.north);
+    \draw[depends] (carrierEntity.north |- carrierDao.south) -- (carrierEntity.north);
+    \draw[depends] (vesselEntity.east -| vesselJdbc.west) -- (vesselEntity.east);
+    \draw[depends] (carrierEntity.west -| carrierJdbc.east) -- (carrierEntity.west);
 
 \end{tikzpicture}%
 
@@ -677,10 +642,60 @@ Both styles have a cost when a new kind of search shows up. With named finders, 
 You may also notice a \texttt{ScoutVesselDao::countByCarrierId()} method. This is a capacity-oriented query, and it is used to count the number of vessels on a carrier. It is not a standard CRUD method, but it is valid to add to the DAO interface. The drawback is a potential explosion of specific query methods, each of which is used only in one place.
 Alternatively, such query methods could be defined in separate interfaces. This is a particular problem with many different solutions.
 
+\subsection{The DAO Interface}
+\label{sec:dao_interface}
+
+UC-07 needs more than blind CRUD. We must look vessels up, insert them, and count how many already sit on a carrier. So, the interface in Code Snippet~\ref{lst:dao-scout-vessel-dao} is specific to Scout Vessels, and it already includes that capacity-oriented query.
+
+You may wonder why we do not write one shared interface, with generic type parameters, like \texttt{BaseDAO<T, ID>}, with the entity and id types filled in per table. I have encountered this approach as the \textit{generic repository} pattern. It probably also exists in a \textit{generic DAO} pattern shape.
+Java allows it, but I prefer one explicit interface per table. An explicit \texttt{ScoutVesselDao} states exactly which operations exist for Scout Vessels and with which id type. It can also grow methods only Scout Vessels need, like the count below, or leave out operations a table should not offer, such as deleting rows that must be kept for history.
+
+However, because many DAOs will still declare the same five standard CRUD methods, these could be defined in a base interface, and then specialized interfaces can extend it. We now move towards what I call the \textit{abstract repository} pattern \todoinref{Add a link to the abstract repository pattern section}.
+
+Anyway, do have a look at the code snippet below in listing \ref{lst:dao-scout-vessel-dao}, which is the interface for the Scout Vessel DAO.
+
+\needspace{25\baselineskip}
+\vspace{0.75\baselineskip}
+\noindent
+\begin{minipage}{\textwidth}
+\begin{ridercode}{Java}
+public interface ScoutVesselDao
+{
+    ScoutVessel findById(String vesselId)
+        throws EntityNotFoundException;
+
+    String create(ScoutVessel vessel);
+
+    void update(ScoutVessel vessel)
+        throws EntityNotFoundException;
+
+    void deleteById(String vesselId)
+        throws EntityNotFoundException;
+
+    int countByCarrierId(String carrierId);
+}
+\end{ridercode}
+\captionof{codesnippet}{\texttt{ScoutVesselDao} contract}
+\label{lst:dao-scout-vessel-dao}
+\end{minipage}
+
+The listing leaves out the finders that return several vessels, such as \texttt{findByCarrierId}. They appear in the class diagram in the next subsection, and Section~\ref{sec:dao_find_many} discusses them properly. I include them there just for completeness and to show more examples of the DAO pattern.
+
+A few contracts sit behind those method signatures, and they matter more than the method names:
+
+\begin{itemize}
+    \item \texttt{create} returns the generated id. Callers usually need that key more than a full round-trip copy of the row. Here we assume the database assigns the id. If you generate ids elsewhere---for example a UUID in the application before insert---the interface changes: \texttt{create} may return \texttt{void}, because the caller already holds the id.
+    \item \texttt{update} and \texttt{deleteById} return \texttt{void}. If no row matches, they \textbf{throw} an exception, the \texttt{EntityNotFoundException}. Silent success is dangerous: the caller believes data changed (or disappeared) when the database did nothing. Failing loud forces the mistake into the open. The same rule applies to both operations.
+    \item \texttt{findById} returns the entity, or throws \texttt{EntityNotFoundException} if no row matches---the same fail-loud idea as \texttt{update} and \texttt{deleteById}. What we do \textit{not} do is return \texttt{null}. A \texttt{null} looks like a perfectly normal return value, nothing in the signature warns the caller, and the mistake surfaces later as a \texttt{NullPointerException}, far away from the lookup that caused it. Section~\ref{sec:dao_exceptions} introduces the exception types, and Section~\ref{sec:dao_miss_on_find} shows another valid way to signal a miss.
+\end{itemize}
+
+Notice the \texttt{throws EntityNotFoundException} clauses on \texttt{findById}, \texttt{update}, and \texttt{deleteById}. \texttt{EntityNotFoundException} extends \texttt{RuntimeException} (Section~\ref{sec:dao_exceptions}), so Java does \textit{not} force callers to catch or declare it---even when the method signature says \texttt{throws}. I still prefer the clause: the signature then tells the truth about a possible failure path, without turning ``not found'' into a checked-exception tax on every caller.
+
+
 \subsection{A JDBC Implementation Sketch}
 \label{sec:dao_jdbc_impl}
 
-The interface hides the data store. Someone still has to talk to JDBC. \texttt{JdbcScoutVesselDao} is that someone: it implements \texttt{ScoutVesselDao} and keeps SQL, connections, and row mapping on the persistence side of the boundary, keeping the inner workings of the DAO hidden from the rest of the application.
+The interface hides the data store. Someone still has to talk to JDBC. \texttt{JdbcScoutVesselDao} is that someone: it implements \texttt{ScoutVesselDao} and keeps SQL, connections, and row mapping on the persistence side of the boundary, keeping the inner workings of the DAO hidden from the rest of the application. Code Snippet~\ref{lst:dao-jdbc-shell} shows the class shell.
 
 \needspace{8\baselineskip}
 \vspace{0.75\baselineskip}
@@ -749,7 +764,9 @@ public ScoutVessel findById(
 \label{lst:dao-jdbc-find-by-id}
 \end{minipage}
 
-Notice the hygiene that belongs in every JDBC DAO: \texttt{PreparedStatement} with bound parameters (never concatenate untrusted values into SQL), and try-with-resources so statements and result sets close cleanly. Also notice that \texttt{EntityNotFoundException} is thrown inside the \texttt{try}, but the \texttt{catch} only handles \texttt{SQLException}. The not-found exception passes straight through to the caller, untouched.
+Notice the hygiene that belongs in every JDBC DAO: \texttt{PreparedStatement} with bound parameters (never concatenate untrusted values into SQL), and try-with-resources so statements and result sets close cleanly. Also notice that \texttt{EntityNotFoundException} is thrown inside the \texttt{try}, but the \texttt{catch} only handles \texttt{SQLException}. The not-found exception passes straight through to the caller, untouched. This is by design, because that is an error we cannot handle in the DAO. Most likely, some error message must be shown to the user, but at this point, we have no idea how. That is for another layer to handle.
+
+I catch the \texttt{SQLException} here, because it reveals details about the specific data store, i.e. a relational database, and we do not want to leak those details up to other layers above. Instead, we "convert" the exception into a \texttt{DataAccessException} (sub-classed from \texttt{RuntimeException}, so the caller is not forced to handle it right away, but it can bubble up to a higher level, like a presentation layer) that carries a message and the original exception. This is a common pattern when crossing boundaries in architectures.
 
 Next, the write path. \texttt{create} inserts a row and returns the id the database generated for it. JDBC hands that id back if we ask for it when preparing the statement. We do that by passing the flag \texttt{RETURN\_GENERATED\_KEYS}, a constant on the \texttt{Statement} interface. We then read it from a small result set of generated keys (Code snippet~\ref{lst:dao-jdbc-create}).
 
@@ -1255,7 +1272,7 @@ What I avoid here is pretending a row DAO is also a silent object-graph loader. 
 
 \begin{enumerate}
     \item \textbf{Return \texttt{null}}: legal in Java (and other languages), easy to forget, often surfaces later as a \texttt{NullPointerException}. The method signature does not tell the caller that a \texttt{null} may be returned. This is the option to avoid.
-    \item \textbf{Throw} an \texttt{EntityNotFoundException}: the approach we have used in this chapter. The miss cannot be ignored, and the exception carries the caller straight back to a place that can inform the user. The downside: if you want to handle the miss right where the lookup happens, you end up wrapping calls in \texttt{try}/\texttt{catch} blocks. And the signature still does not show that the exception may be thrown.
+    \item \textbf{Throw} an \texttt{EntityNotFoundException}: the approach we have used in this chapter. The miss cannot be ignored, and the exception carries the caller straight back to a place that can inform the user. We declare \texttt{throws EntityNotFoundException} on the DAO methods so the signature is honest about that path; because the type is a \texttt{RuntimeException}, the compiler still does not force every caller to catch it. The downside: if you want to handle the miss right where the lookup happens, you end up wrapping calls in \texttt{try}/\texttt{catch} blocks.
     \item \textbf{Return an \texttt{Optional}}: absence becomes part of the type:
     \par\smallskip\noindent\texttt{Optional<ScoutVessel> findById(String id)}
     \par\smallskip\noindent The signature itself now says ``there may be no vessel'', and the caller chooses what to do: throw with \texttt{orElseThrow}, fall back to a default value, or take another path.
