@@ -1,11 +1,11 @@
 \chapter{Data Access Object}
 \label{ch:data_access_object}
 
-Abyssal Watch needs to persist Scout Vessels, Command Carriers, Breaches, Kaijus, and more in a relational database. Without a clear place for that work, SQL strings, connection handling, and row mapping tend to leak into services (business logic layer), or worse, into controllers (presentation layer). The \textbf{Data Access Object} (DAO) pattern gathers persistence operations behind an abstract interface so callers work with entities and method names, not with JDBC details. This introduces a loose coupling between persistence logic and the classes using it.\autocite{wikipediaDao,oracleDao}
+Abyssal Watch needs to persist Scout Vessels, Command Carriers, Breaches, Kaijus, and more in a relational database. Without a clear place for that work, SQL strings, connection handling, and row mapping (converting database row to Java entity objects) tend to leak into services (business logic layer), or worse, into controllers (presentation layer). The \textbf{Data Access Object} (DAO) pattern gathers persistence operations behind an abstract interface so callers work with entities and method names, not with JDBC details. This introduces a loose coupling between persistence logic and the classes using it.\autocite{wikipediaDao,oracleDao}
 
-This chapter stays with the pattern itself. Architectural chapters show where DAOs sit in a full stack; here we look at the interface, one JDBC sketch, and the design choices that keep showing up once you put real SQL behind that boundary.
+This chapter stays with the pattern itself. Architectural chapters show where DAOs sit in a full stack; here we look at the interface, a few code examples, and the design choices that keep showing up once you put real SQL behind that boundary.
 
-The first half of the chapter builds the basic pattern, up to and including how a DAO translates exceptions. That is the part you need. The later sections explore variations you will meet once real queries appear: richer finders, associations between tables, and other ways to handle a lookup that finds nothing.
+The first half of the chapter builds the basic pattern, up to and including how a DAO translates exceptions. That is the part you need. As with most design patterns, there are variations and different ways to apply the pattern.The later sections explore variations you will meet once real queries appear: richer finders, associations between tables, and other ways to handle a lookup that finds nothing.
 
 \section{The Problem}
 \label{sec:dao_problem}
@@ -20,7 +20,7 @@ Suppose we register a new Scout Vessel against a Command Carrier (SCN-07). Somew
     \item the same SQL and mapping often get copied into the next use case that needs Scout Vessels, so fixes and tweaks multiply.
 \end{itemize}
 
-We want the opposite: business code asks for persistence in entity-shaped terms; only one place knows how tables and connections work.
+We want the opposite: business code asks for persistence in entity-shaped terms; only one place knows how tables and connections work: the Data Access Object.
 
 \section{The Entity}
 \label{sec:dao_entity}
@@ -49,15 +49,17 @@ public class ScoutVessel
 
 Notice \texttt{carrierId}: a foreign key to a Command Carrier, stored as a scalar on the vessel row. For one-to-many relationships you will also see two valid shapes: the child carries an FK to the parent (closest to the child table), or the parent holds a \texttt{List} of child foreign keys. Both can work; choosing and syncing them carefully belongs with data-model design, not with the DAO mechanics below. We return to what this means for a DAO in Section~\ref{sec:dao_associations}.
 
+This approach of using a "table-shaped" entity works best in architectures that are heavily oriented towards the database, like the 3-layered architecture (Chapter~\ref{ch:three_layered}). In other architectures, like the hexagonal architecture (Chapter~\ref{ch:hexagonal}), you may want to use a more domain-oriented entity, with more business logic and less focus on the database. Then combine that with a more domain-oriented persistence pattern, like the Repository pattern (Chapter~\ref{ch:repository_pattern}).
+
 \section{The Pattern}
 \label{sec:dao_pattern}
 
-A DAO gives you an abstract interface to a persistence mechanism and maps application calls onto that data store without exposing its API. In other words, the DAO pattern hides all the SQL code, but exposes the functionality through an interface, which can then be used by the upper layers of the application\autocite{wikipediaDao,oracleDao}. In Java we usually end up with three pieces per database table:
+A DAO gives you an abstract interface per database table and maps application calls onto that database table without exposing the data store's SQL API. In other words, the DAO pattern hides all the SQL code, but exposes the functionality through methods defined in an interface, which can then be used by the upper layers of the application\autocite{wikipediaDao,oracleDao}. In Java we usually end up with three pieces \textit{per database table}:
 
 \begin{itemize}
     \item an \textbf{entity}: a plain object whose fields follow table columns,
-    \item a \textbf{DAO interface}: exposing the operations callers may use, and
-    \item a \textbf{concrete DAO}: JDBC (or another API) hidden behind that interface.
+    \item a \textbf{DAO interface}: exposing the operations callers may use to interact with the table, and
+    \item a \textbf{concrete DAO}: an implementation of the interface using JDBC (or another API) to access the database.
 \end{itemize}
 
 Callers---often a Transaction Script or application service (Chapter~\ref{ch:transaction_script_pattern})---depend on the interface, not on \texttt{PreparedStatement}. Callers do not know about the SQL, and do not need to care.
@@ -67,28 +69,30 @@ Callers---often a Transaction Script or application service (Chapter~\ref{ch:tra
 
 What does the DAO pattern look like? Let's first look at the general structure, and then apply it to the case of this book.
 
-The pattern assumes you have the database in place, and you will then create an interface, a concrete implementation, and a data model class per table. Let's start with the interface. It must define the common operations that callers need, commonly known as CRUD operations: 
+The pattern assumes you have the database in place, and you will then create an interface, a concrete implementation, and a data model (entity) class per table. Let's start with the interface. It must define the common operations that callers need, commonly known as CRUD operations: 
 
 \begin{itemize}
     \item \textbf{C}\texttt{reate}: insert a new row into the database,
-    \item \textbf{R}\texttt{ead}: retrieve a row from the database (or multiple rows),
+    \item \textbf{R}\texttt{ead}: retrieve one or more rows from the database (or other kinds of information),
     \item \textbf{U}\texttt{pdate}: update an existing row in the database,
     \item \textbf{D}\texttt{elete}: remove a row from the database.
 \end{itemize}
 
-Four verbs, but usually five methods on each DAO interface. Read tends to split in two: one method that finds a single row by its primary key, and one that finds many rows matching some criteria. Articles disagree on the names, you may see \texttt{find}, \texttt{get}/\texttt{getAll}, \texttt{read}, or \texttt{create}, \texttt{add}, or a single \texttt{save} that either inserts or updates.\autocite{baeldungDao} None of that is wrong; but inconsistent names inside one codebase are.
+Four verbs, but usually five methods on each DAO interface. \textbf{Read} tends to split in two: one method that finds a single row by its primary key, and one that finds many rows matching some criteria. You will then also, potentially, find several other kinds of query-methods, to extract various kinds of information from the table, or related to the entity stored in that table.
+
+Articles disagree on the names, you may see \texttt{find}, \texttt{get}/\texttt{getAll}, \texttt{read}, or \texttt{create}, \texttt{add}, or a single \texttt{save} that either inserts or updates.\autocite{baeldungDao} None of that is wrong; but inconsistent names inside one codebase are. Do keep consistent naming across all your DAOs, and avoid mixing and matching.
 
 In this book we land on a small vocabulary aligned with the three-layered examples:
 
 \begin{itemize}
-    \item \texttt{findById}, \texttt{findBy\ldots{}} for lookups that may miss,
+    \item \texttt{findById}, \texttt{findBy\ldots{}} for lookups that may miss (i.e. not find a matching row),
     \item \texttt{create} for inserting a new row,
     \item \texttt{update} for changing an existing row,
     \item \texttt{deleteById} for removal by primary key, and
-    \item occasional aggregates such as \texttt{countByCarrierId}. These are ``custom'' methods for specific DAOs, and not part of the CRUD operations.
+    \item occasional aggregate-methods such as \texttt{countByCarrierId}. These are ``custom'' methods for specific DAOs, and not part of the CRUD operations.
 \end{itemize}
 
-We deliberately avoid a combined \texttt{save}. Insert and update are different intents. Some APIs offer \textit{upsert} (insert-or-update in one call). That can be convenient, but it can hide bugs: you meant to update, the id was missing or wrong, and the store quietly inserted a new row instead. Prefer explicit \texttt{create} and \texttt{update} unless you have a clear upsert story.
+I deliberately avoid a combined \texttt{save}, and prefer two explicit operations: one for creating a new row, and one for updating an existing row. Insert and update are different intents. Some APIs offer \textit{upsert} (insert-or-update in one call). That can be convenient, but it can hide bugs: you meant to update, the id was missing or wrong, and the store quietly inserted a new row instead, leaving the inteded row unchanged. Prefer explicit \texttt{create} and \texttt{update} unless you have a clear upsert story.
 
 With the methods somewhat in place, let's sketch the general DAO interface, see Figure~\ref{fig:dao_interface}. Read it as a template, not as code. \texttt{Entity} is a placeholder for the entity type of one table, such as \texttt{ScoutVessel}. \texttt{EntityId} is a placeholder for that entity's primary key type, which could be \texttt{String}, \texttt{Integer}, \texttt{UUID}, or any other type that uniquely identifies the entity. Each real DAO fills in its own types, as we will see in Section~\ref{sec:dao_applying}.
 

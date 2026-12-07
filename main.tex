@@ -9,6 +9,23 @@
     \usepackage[a4paper, margin=2.5cm]{geometry}
     \usepackage[backend=biber]{biblatex}
     \usepackage{needspace}
+    % The package version inserts \penalty-100, which makes TeX prefer breaking
+    % the page at every \needspace even when the listing fits.
+    \makeatletter
+    \renewcommand{\needspace}[1]{%
+        \par
+        \begingroup
+        \setlength{\dimen@}{#1}%
+        \dimen@ii\pagegoal
+        \advance\dimen@ii-\pagetotal
+        \ifdim\dimen@>\dimen@ii
+            \ifdim\dimen@ii>\z@\vfil\fi
+            \penalty-10000
+        \fi
+        \endgroup
+    }
+    \makeatother
+    \usepackage[section]{placeins}
     \usepackage{tikz}
     \usepackage{enumitem}
     \usepackage{wrapfig}
