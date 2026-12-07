@@ -711,17 +711,19 @@ public class JdbcScoutVesselDao implements ScoutVesselDao
 \label{lst:dao-jdbc-shell}
 \end{minipage}
 
+
+\subsubsection{The \texttt{findById} method}
+\label{sec:dao_jdbc_find_by_id}
+
 We start with the read path, \texttt{findById}. We run a parameterised query, map a row when one exists, and throw \texttt{EntityNotFoundException} if none matches. Driver failures arrive as \texttt{SQLException}; we translate them into a \texttt{DataAccessException}, so the rest of the application can catch them without importing JDBC types. Section~\ref{sec:dao_exceptions} explains both exception types and why this translation matters. Code snippet~\ref{lst:dao-jdbc-find-by-id} shows the method.
 
-\needspace{28\baselineskip}
+\needspace{32\baselineskip}
 \vspace{0.75\baselineskip}
 \noindent
 \begin{minipage}{\textwidth}
 \begin{ridercode}{Java}
 @Override
-public ScoutVessel findById(
-    String vesselId
-)
+public ScoutVessel findById(String vesselId)
 {
     String sql =
         "SELECT id, type, model, "
@@ -729,11 +731,13 @@ public ScoutVessel findById(
             + "FROM scout_vessel WHERE id = ?";
 
     try (
+        // getConnection is a helper method, found below
         Connection connection = getConnection();
         PreparedStatement statement =
             connection.prepareStatement(sql)
     )
     {
+        // Bind; never concatenate into SQL.
         statement.setString(1, vesselId);
 
         try (
@@ -741,6 +745,7 @@ public ScoutVessel findById(
                 statement.executeQuery()
         )
         {
+            // Domain miss --- not a SQL failure.
             if (!rows.next())
             {
                 throw new EntityNotFoundException(
@@ -749,11 +754,13 @@ public ScoutVessel findById(
                 );
             }
 
+            // mapRow is a helper method, found below
             return mapRow(rows);
         }
     }
     catch (SQLException ex)
     {
+        // Hide JDBC; not-found still passes through.
         throw new DataAccessException(
             "Failed to find scout vessel "
                 + vesselId, ex);
@@ -768,9 +775,12 @@ Notice the hygiene that belongs in every JDBC DAO: \texttt{PreparedStatement} wi
 
 I catch the \texttt{SQLException} here, because it reveals details about the specific data store, i.e. a relational database, and we do not want to leak those details up to other layers above. Instead, we "convert" the exception into a \texttt{DataAccessException} (sub-classed from \texttt{RuntimeException}, so the caller is not forced to handle it right away, but it can bubble up to a higher level, like a presentation layer) that carries a message and the original exception. This is a common pattern when crossing boundaries in architectures.
 
-Next, the write path. \texttt{create} inserts a row and returns the id the database generated for it. JDBC hands that id back if we ask for it when preparing the statement. We do that by passing the flag \texttt{RETURN\_GENERATED\_KEYS}, a constant on the \texttt{Statement} interface. We then read it from a small result set of generated keys (Code snippet~\ref{lst:dao-jdbc-create}).
+\subsubsection{The \texttt{create} method}
+\label{sec:dao_jdbc_create}
 
-\needspace{44\baselineskip}
+Next, the write path. \texttt{create} inserts a row and returns the id the database generated for it. JDBC hands that id back if we ask for it when preparing the statement. We do that by passing the flag \texttt{RETURN\_GENERATED\_KEYS}, a constant on the \texttt{Statement} interface. We then read it from a small result set of generated keys (Code snippet~\ref{lst:dao-jdbc-create}). We follow the same pattern for the exceptions as in the \texttt{findById} method.
+
+\needspace{46\baselineskip}
 \vspace{0.75\baselineskip}
 \noindent
 \begin{minipage}{\textwidth}
@@ -783,6 +793,7 @@ public String create(ScoutVessel vessel)
             + "(type, model, max_depth_rating, "
             + "carrier_id) VALUES (?, ?, ?, ?)";
 
+    // Ask the database for the generated id.
     try (
         Connection connection = getConnection();
         PreparedStatement statement =
@@ -792,6 +803,7 @@ public String create(ScoutVessel vessel)
             )
     )
     {
+        // Bind; never concatenate into SQL.
         statement.setString(1, vessel.getType());
         statement.setString(2, vessel.getModel());
         statement.setDouble(
@@ -805,6 +817,7 @@ public String create(ScoutVessel vessel)
         statement.executeUpdate();
 
         try (
+            // Read the id the insert assigned.
             ResultSet keys =
                 statement.getGeneratedKeys()
         )
@@ -816,8 +829,7 @@ public String create(ScoutVessel vessel)
     catch (SQLException ex)
     {
         throw new DataAccessException(
-            "Failed to create scout vessel",
-            ex
+            "Failed to create scout vessel", ex
         );
     }
 }
@@ -825,6 +837,9 @@ public String create(ScoutVessel vessel)
 \captionof{codesnippet}{\texttt{JdbcScoutVesselDao.create} insert and generated id}
 \label{lst:dao-jdbc-create}
 \end{minipage}
+
+\subsubsection{The \texttt{update} method}
+\label{sec:dao_jdbc_update}
 
 \texttt{update} is where the fail-loud contract becomes visible in code. \texttt{executeUpdate} returns the number of rows the statement changed. If that number is zero, no row had the given id, and we throw instead of pretending all went well (Code snippet~\ref{lst:dao-jdbc-update}). \texttt{deleteById} follows exactly the same shape with a \texttt{DELETE} statement, so I leave it out.
 
