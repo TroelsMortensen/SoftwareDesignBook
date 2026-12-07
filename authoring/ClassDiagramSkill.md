@@ -269,7 +269,7 @@ Same skeleton as (3), with Case.md names, optional side `umlentity` nodes, and s
         % … nodes and draws …
     \end{tikzpicture}%
     }
-    \caption{Concrete caption naming the scenario (e.g. SCN-07).}
+    \caption{Concrete caption naming the use case (e.g. UC-07).}
     \label{fig:chapter_topic_abyssal}
 \end{figure}
 ```
