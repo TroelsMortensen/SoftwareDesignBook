@@ -8,9 +8,9 @@ description: Turns complex planning, design, or Q&A sessions into a stateful Dep
 Instead of dumping many questions at once or interleaving parallel topics in a linear chat, maintain a stateful tree in a JavaScript data file (`<topic>-tree.js`) and traverse it **depth-first, one active branch at a time**.
 
 ## File Setup
-1. On the first turn of a session, create a `<topic>-tree.js` file in the workspace (e.g., `.chat-trees/<topic>-tree.js`) if one does not already exist.
-2. Tell the user the exact path to `<topic>-tree.js` so they can load it in `tree-viewer.html` (e.g., `tree-viewer.html?file=../../.chat-trees/<topic>-tree.js` or by typing the path into the viewer's input bar).
-3. Update `<topic>-tree.js` on **every single turn** before sending your chat reply.
+1. On the first turn of a session, create `.chat-trees/` at the workspace root if needed, then create `.chat-trees/<topic>-tree.js` if it does not already exist.
+2. Tell the user to open `.cursor/skills/chat-tree/chat-tree-viewer.html` and load the tree by entering **only** the filename (e.g. `<topic>-tree.js`) in the viewer's input bar. The viewer always resolves files from `<workspace-root>/.chat-trees/`.
+3. Update `.chat-trees/<topic>-tree.js` on **every single turn** before sending your chat reply.
 
 ## Data Schema (`<topic>-tree.js`)
 Write valid JavaScript assigning `window.TREE_DATA`. Store `content` as **Markdown** (supporting lists, tables, code blocks, and `mermaid` blocks), and properly escape backslashes, quotes, and newlines inside JS strings so code blocks never break the script.

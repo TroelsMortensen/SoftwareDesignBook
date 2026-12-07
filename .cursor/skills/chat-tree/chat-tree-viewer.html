@@ -22,8 +22,15 @@
       --open: #f59e0b;
       --user-q: #a78bfa;
       --settled: #22c55e;
+      --decision: #2dd4bf;
       --pruned: #4b5563;
-      --connector: #3b4254;
+      --connector: #8b95a8;
+      --connector-w: 3px;
+      --connector-x: 24px;
+      --fork-rail-y: 24px;
+      --fork-col-gap: 28px;
+      --ai-tint: rgba(56, 189, 248, 0.06);
+      --user-tint: rgba(167, 139, 250, 0.08);
     }
 
     * { box-sizing: border-box; }
@@ -107,14 +114,28 @@
       align-items: flex-start;
     }
 
+    /* Left-aligned T-fork:
+         parent
+           |
+           +------+------+
+           |      |      |
+          m1     m2     m3
+       First child stays under the parent column; siblings open to the right. */
+    .fork-stem {
+      width: var(--connector-w);
+      height: 20px;
+      background: var(--connector);
+      margin-left: var(--connector-x);
+      border-radius: 1px;
+    }
+
     .forks {
       display: flex;
       flex-direction: row;
       align-items: flex-start;
-      gap: 24px;
-      margin-top: 16px;
-      padding-left: 20px;
-      border-left: 2px solid var(--connector);
+      gap: var(--fork-col-gap);
+      padding-top: var(--fork-rail-y);
+      position: relative;
     }
 
     .fork-branch {
@@ -124,21 +145,71 @@
       align-items: flex-start;
     }
 
-    .vertical-link {
-      width: 2px;
-      height: 16px;
+    /* Vertical drop from the rail into each sibling column. */
+    .fork-branch::before {
+      content: "";
+      position: absolute;
+      top: calc(-1 * var(--fork-rail-y));
+      left: var(--connector-x);
+      width: var(--connector-w);
+      height: var(--fork-rail-y);
       background: var(--connector);
-      margin-left: 24px;
+      border-radius: 1px;
+    }
+
+    /* Horizontal rail segments (meet at each column's connector-x). */
+    .fork-branch::after {
+      content: "";
+      position: absolute;
+      top: calc(-1 * var(--fork-rail-y));
+      height: var(--connector-w);
+      background: var(--connector);
+      border-radius: 1px;
+    }
+
+    .fork-branch:first-child::after {
+      left: var(--connector-x);
+      width: calc(100% - var(--connector-x) + (var(--fork-col-gap) / 2));
+    }
+
+    .fork-branch:not(:first-child):not(:last-child)::after {
+      left: calc(var(--fork-col-gap) / -2);
+      width: calc(100% + var(--fork-col-gap));
+    }
+
+    .fork-branch:last-child::after {
+      left: calc(var(--fork-col-gap) / -2);
+      width: calc(var(--connector-x) + var(--connector-w) + (var(--fork-col-gap) / 2));
+    }
+
+    .vertical-link {
+      width: var(--connector-w);
+      height: 20px;
+      background: var(--connector);
+      margin-left: var(--connector-x);
+      border-radius: 1px;
     }
 
     .node {
       width: 380px;
       background: var(--surface);
       border: 1.5px solid var(--border);
-      border-left-width: 5px;
       border-radius: 8px;
       padding: 10px 12px;
       transition: transform 0.1s ease, box-shadow 0.15s ease;
+    }
+
+    /* Accent side = who spoke; accent color = status (see status rules below). */
+    .node.author-ai {
+      border-left-width: 8px;
+      border-radius: 8px 8px 8px 3px;
+      background: linear-gradient(var(--ai-tint), var(--ai-tint)), var(--surface);
+    }
+
+    .node.author-user {
+      border-right-width: 8px;
+      border-radius: 8px 3px 8px 8px;
+      background: linear-gradient(var(--user-tint), var(--user-tint)), var(--surface);
     }
 
     .node-header {
@@ -233,17 +304,33 @@
       overflow-x: auto;
     }
 
-    .status-open { border-left-color: var(--open); }
+    .status-open {
+      border-left-color: var(--open);
+      border-right-color: var(--open);
+    }
     .status-open .badge-status { color: var(--open); }
 
-    .kind-question.author-user.status-open { border-left-color: var(--user-q); }
+    .kind-question.author-user.status-open {
+      border-left-color: var(--user-q);
+      border-right-color: var(--user-q);
+    }
     .kind-question.author-user.status-open .badge-status { color: var(--user-q); }
 
-    .status-settled, .kind-decision { border-left-color: var(--settled); }
-    .status-settled .badge-status, .kind-decision .badge-status { color: var(--settled); }
+    .status-settled {
+      border-left-color: var(--settled);
+      border-right-color: var(--settled);
+    }
+    .status-settled .badge-status { color: var(--settled); }
+
+    .kind-decision {
+      border-left-color: var(--decision);
+      border-right-color: var(--decision);
+    }
+    .kind-decision .badge-status { color: var(--decision); }
 
     .status-pruned {
       border-left-color: var(--pruned);
+      border-right-color: var(--pruned);
       opacity: 0.45;
     }
     .status-pruned .badge-status { color: var(--muted); }
@@ -251,7 +338,11 @@
     .status-active {
       border-color: var(--active);
       border-left-color: var(--active);
-      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25);
+      border-right-color: var(--active);
+      box-shadow:
+        0 0 0 2px rgba(56, 189, 248, 0.45),
+        0 0 16px 4px rgba(56, 189, 248, 0.35),
+        0 0 36px 8px rgba(56, 189, 248, 0.18);
     }
     .status-active .badge-status { color: var(--active); }
 
@@ -267,7 +358,7 @@
   <header>
     <h1 id="tree-title">Chat Breakdown Tree</h1>
     <div class="controls">
-      <input type="text" id="file-input" placeholder="Path to *-tree.js (e.g. tree-state.js)" />
+      <input type="text" id="file-input" placeholder="*-tree.js filename (in .chat-trees/)" />
       <button id="load-btn">Load</button>
       <button id="refresh-btn">Refresh</button>
       <button id="center-btn">Jump to Active</button>
@@ -278,21 +369,37 @@
     <span><i class="dot" style="background: var(--active)"></i> Active</span>
     <span><i class="dot" style="background: var(--open)"></i> Open (AI)</span>
     <span><i class="dot" style="background: var(--user-q)"></i> Tangent (User)</span>
-    <span><i class="dot" style="background: var(--settled)"></i> Settled / Decision</span>
+    <span><i class="dot" style="background: var(--settled)"></i> Settled</span>
+    <span><i class="dot" style="background: var(--decision)"></i> Decision</span>
     <span><i class="dot" style="background: var(--pruned)"></i> Pruned</span>
   </div>
 
   <main id="canvas">
-    <div class="empty-state">Waiting for tree data file... Enter the relative path to your <code>*-tree.js</code> file above and click <strong>Load</strong>.</div>
+    <div class="empty-state">Waiting for tree data... Enter a <code>*-tree.js</code> filename from <code>.chat-trees/</code> and click <strong>Load</strong>.</div>
   </main>
 
   <script>
-    const params = new URLSearchParams(window.location.search);
+    // Viewer lives at <root>/.cursor/skills/chat-tree/; trees at <root>/.chat-trees/.
+    const TREE_DIR = "../../../.chat-trees/";
     const fileInput = document.getElementById("file-input");
-    let currentFile = params.get("file") || "tree-state.js";
-    fileInput.value = currentFile;
+    let currentFileName = "";
+    fileInput.value = currentFileName;
 
     let lastSignature = "";
+
+    function normalizeTreeFileName(raw) {
+      let name = String(raw || "").trim().replace(/\\/g, "/");
+      if (!name) return "";
+      const marker = ".chat-trees/";
+      const idx = name.lastIndexOf(marker);
+      if (idx !== -1) name = name.slice(idx + marker.length);
+      name = name.split("/").filter(Boolean).pop() || "";
+      return name;
+    }
+
+    function treeScriptUrl(fileName) {
+      return `${TREE_DIR}${fileName}?t=${Date.now()}`;
+    }
 
     function renderMarkdown(mdText) {
       const rawHtml = window.marked ? window.marked.parse(String(mdText || ""), { gfm: true, breaks: true }) : escapeHtml(mdText || "");
@@ -311,13 +418,13 @@
     }
 
     function loadDataScript(manual = false) {
-      if (!currentFile) return;
+      if (!currentFileName) return;
       const old = document.getElementById("tree-data-script");
       if (old) old.remove();
 
       const script = document.createElement("script");
       script.id = "tree-data-script";
-      script.src = `${currentFile}?t=${Date.now()}`;
+      script.src = treeScriptUrl(currentFileName);
       script.onload = async () => {
         if (!window.TREE_DATA) return;
         const sig = JSON.stringify(window.TREE_DATA);
@@ -388,6 +495,10 @@
         wrapper.appendChild(link);
         wrapper.appendChild(buildSubtree(children[0], byParent, activeId));
       } else if (children.length > 1) {
+        const stem = document.createElement("div");
+        stem.className = "fork-stem";
+        wrapper.appendChild(stem);
+
         const forks = document.createElement("div");
         forks.className = "forks";
         children.forEach(child => {
@@ -411,7 +522,8 @@
     }
 
     document.getElementById("load-btn").addEventListener("click", () => {
-      currentFile = fileInput.value.trim();
+      currentFileName = normalizeTreeFileName(fileInput.value);
+      fileInput.value = currentFileName;
       lastSignature = "";
       loadDataScript(true);
     });
@@ -423,7 +535,10 @@
       if (activeEl) activeEl.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" });
     });
 
-    loadDataScript(true);
+    fileInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") document.getElementById("load-btn").click();
+    });
+
     setInterval(() => loadDataScript(false), 1500);
   </script>
 </body>
