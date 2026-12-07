@@ -94,10 +94,23 @@ In this book we land on a small vocabulary aligned with the three-layered exampl
 
 I deliberately avoid a combined \texttt{save}, and prefer two explicit operations: one for creating a new row, and one for updating an existing row. Insert and update are different intents. Some APIs offer \textit{upsert} (insert-or-update in one call). That can be convenient, but it can hide bugs: you meant to update, the id was missing or wrong, and the store quietly inserted a new row instead, leaving the inteded row unchanged. Prefer explicit \texttt{create} and \texttt{update} unless you have a clear upsert story.
 
+\needspace{18\baselineskip}
+\noindent
+\begin{minipage}[t]{0.58\textwidth}
+\vspace{0pt}
+\setlength{\parindent}{15pt}%
+\indent
 With the methods somewhat in place, let's sketch the general DAO interface, see Figure~\ref{fig:dao_interface}. Read it as a template, not as code. \texttt{Entity} is a placeholder for the entity type of one table, such as \texttt{ScoutVessel}. \texttt{EntityId} is a placeholder for that entity's primary key type, which could be \texttt{String}, \texttt{Integer}, \texttt{UUID}, or any other type that uniquely identifies the entity. Each real DAO fills in its own types, as we will see in Section~\ref{sec:dao_applying}.
 
-\begin{figure}[htbp]
+You will almost always need these five methods, and they are fairly safe to add right away. Or you can expand as needed. Then comes potentially several other "finder"-methods, to find entities by various criteria. These are the "custom" methods for specific DAOs, and not part of the standard CRUD operations.
+
+Finally, you may also add more specific methods, to handle more complex queries or answer different questions, which would be expensive to answer outside of the database, such as the method we use in the below concrete example: \texttt{countByCarrierId}, which returns a count of how many Scout Vessels are on a given Command Carrier.
+\end{minipage}%
+\hfill
+\begin{minipage}[t]{0.38\textwidth}
+\vspace{0pt}
     \centering
+    \resizebox{\linewidth}{!}{%
     \begin{tikzpicture}[
         umlinterface/.style={
             rectangle split,
@@ -106,8 +119,9 @@ With the methods somewhat in place, let's sketch the general DAO interface, see 
             draw,
             thick,
             fill=white,
-            text width=7.6cm,
-            inner sep=7pt,
+            text width=6.5cm,
+            inner xsep=4pt,
+            inner ysep=7pt,
             font=\sffamily\small
         }
     ]
@@ -122,15 +136,32 @@ With the methods somewhat in place, let's sketch the general DAO interface, see 
         \textit{+ deleteById(id : EntityId) : void}
     };
     
-    \end{tikzpicture}
-    \caption{The general DAO interface.}
+    \end{tikzpicture}%
+    }
+    \captionof{figure}{The general DAO interface.}
     \label{fig:dao_interface}
-\end{figure}
+\end{minipage}
 
-We can then add an implementation of the interface, see Figure~\ref{fig:dao_implementation}.
+\needspace{22\baselineskip}
+\vspace{0.75\baselineskip}
+\noindent
+\begin{minipage}[t]{0.58\textwidth}
+\vspace{0pt}
+\setlength{\parindent}{15pt}%
+\indent
+We can then add an implementation of the interface, see Figure~\ref{fig:dao_implementation}. The class is just generically named, but do use a more explicit name, like JdbcScoutVesselDao or InMemoryScoutVesselDao. And I have added the \texttt{Entity} class as well. There is a dependency from \texttt{DAO} interface to \texttt{Entity}, because the DAO needs to work with the Entity. The \texttt{DaoImpl} class then also indirectly depends on the \texttt{Entity} class, through the dependency on the interface. This makes sense, as the \texttt{DaoImpl} also needs to work with the Entity: receiving it as a parameter to update the database, or converting a database row to an Entity object.
 
-\begin{figure}[htbp]
+The pattern is essentially done, now, with Figure~\ref{fig:dao_implementation} showing the implementation class. You just duplicate this for each table you need to persist.
+
+In the final version, Figure~\ref{fig:dao_service}, I also show service classes that use one or more DAOs to achieve a specific use case. \texttt{EntityA} and \texttt{EntityB} stand in for two different tables, each with its own DAO.
+
+The concrete JDBC classes adapt the database API to the interfaces the service prefers---the same idea as the Adapter pattern (Chapter~\ref{ch:adapter_pattern})\todo[inline, color=orange!100, size=\scriptsize]{TODO-IN-REF: Adapter pattern chapter}, aimed at data access.\autocite{mediumDao}
+\end{minipage}%
+\hfill
+\begin{minipage}[t]{0.38\textwidth}
+\vspace{0pt}
     \centering
+    \resizebox{\linewidth}{!}{%
     \begin{tikzpicture}[
         umlinterface/.style={
             rectangle split,
@@ -139,8 +170,9 @@ We can then add an implementation of the interface, see Figure~\ref{fig:dao_impl
             draw,
             thick,
             fill=white,
-            text width=7.6cm,
-            inner sep=7pt,
+            text width=6.5cm,
+            inner xsep=4pt,
+            inner ysep=7pt,
             font=\sffamily\small
         },
         umlclass/.style={
@@ -150,46 +182,69 @@ We can then add an implementation of the interface, see Figure~\ref{fig:dao_impl
             draw,
             thick,
             fill=white,
-            text width=6cm,
-            inner xsep=-29pt,
-            inner ysep=3pt,
+            text width=2.0cm,
+            inner xsep=3.5pt,
+            inner ysep=2pt,
             font=\sffamily\small
         },
         implements/.style={
             dashed,
             thick,
             -{Triangle[open, length=8pt, width=7pt]}
+        },
+        depends/.style={
+            dashed,
+            thick,
+            -{Straight Barb[length=7pt, width=6pt]}
         }
     ]
     
-    \node[umlinterface] (dao) {
-        {\centering\textbf{<<interface>>}\par\textbf{DAO}\par}
-        \nodepart{second}
-        \textit{+ findById(id : EntityId) : Entity}\\
-        \textit{+ findBy(criteria : Criteria) : List<Entity>}\\
-        \textit{+ create(entity : Entity) : EntityId}\\
-        \textit{+ update(entity : Entity) : void}\\
-        \textit{+ deleteById(id : EntityId) : void}
-    };
-
-    \node[umlclass, below=1.25cm of dao] (daoimpl) {
-        {\centering\textbf{DaoImpl}\par}
-        \nodepart{second}
-        \strut
-        \nodepart{third}
-        \strut
-    };
-
-    \draw[implements] (daoimpl.north) -- (dao.south);
+        % Top interface
+        \node[umlinterface] (dao) {
+            {\centering\textbf{<<interface>>}\par\textbf{DAO}\par}
+            \nodepart{second}
+            \textit{+ findById(id : EntityId) : Entity}\\
+            \textit{+ findBy(criteria : Criteria) : List<Entity>}\\
+            \textit{+ create(entity : Entity) : EntityId}\\
+            \textit{+ update(entity : Entity) : void}\\
+            \textit{+ deleteById(id : EntityId) : void}
+        };
     
-    \end{tikzpicture}
-    \caption{The DAO implementation class is left empty, as further details are irrelevant for this diagram.}
+        % Right class: DaoImpl (shifted right beneath DAO)
+        \node[umlclass, below right=1.4cm and -2.72cm of dao] (daoimpl) {
+            {\centering\textbf{DaoImpl}\par}
+            \nodepart{second}
+            \strut
+            \nodepart{third}
+            \strut
+        };
+    
+        % Left class: Entity (same width and vertical alignment as DaoImpl)
+        \node[umlclass, below left=1.4cm and -2.72cm of dao] (entity) {
+            {\centering\textbf{Entity}\par}
+            \nodepart{second}
+            - id : String
+            \nodepart{third}
+            \strut
+        };
+    
+        % Straight vertical implementation arrow: from daoimpl.north up to dao.south's y-level
+        \draw[implements] (daoimpl.north) -- (daoimpl.north |- dao.south);
+    
+        % Straight vertical dependency arrow: from dao.south's y-level down to entity.north
+        \draw[depends] (entity.north |- dao.south) -- (entity.north);
+    
+    \end{tikzpicture}%
+    
+    
+    }
+    \captionof{figure}{The DAO implementation class is left empty, as further details are irrelevant for this diagram.}
     \label{fig:dao_implementation}
-\end{figure}
+\end{minipage}
 
-The pattern is essentially done, now, with Figure~\ref{fig:dao_implementation} showing the implementation class. You just duplicate this for each table you need to persist. In the final version, Figure~\ref{fig:dao_service}, I also show service classes that use one or more DAOs to achieve a specific use case. \texttt{EntityA} and \texttt{EntityB} stand in for two different tables, each with its own DAO.
+\vspace{0.75\baselineskip}
+\noindent
 
-The concrete JDBC classes adapt the database API to the interfaces the service prefers---the same idea as the Adapter pattern (Chapter~\ref{ch:adapter_pattern}\todoinref{Adapter pattern chapter}), aimed at data access.\autocite{mediumDao} 
 
 \begin{figure}[htbp]
     \centering
@@ -202,7 +257,7 @@ The concrete JDBC classes adapt the database API to the interfaces the service p
             draw,
             thick,
             fill=white,
-            text width=7.6cm,
+            text width=7.2cm,
             inner sep=7pt,
             font=\sffamily\small
         },
@@ -213,8 +268,20 @@ The concrete JDBC classes adapt the database API to the interfaces the service p
             draw,
             thick,
             fill=white,
-            text width=6cm,
-            inner xsep=-35.5pt,
+            text width=5.6cm,
+            inner xsep=-47.5pt,
+            inner ysep=3pt,
+            font=\sffamily\small
+        },
+        umlentity/.style={
+            rectangle split,
+            rectangle split parts=3,
+            rectangle split part align={center, left, left},
+            draw,
+            thick,
+            fill=white,
+            text width=1.98cm,
+            inner xsep=3.5pt,
             inner ysep=3pt,
             font=\sffamily\small
         },
@@ -248,86 +315,109 @@ The concrete JDBC classes adapt the database API to the interfaces the service p
         },
         associates/.style={
             thick,
-            ->
+            -{Straight Barb[length=7pt, width=6pt]}
         },
         depends/.style={
             dashed,
             thick,
-            ->
+            -{Straight Barb[length=7pt, width=6pt]}
         }
     ]
-
-    % First DAO interface and implementation (placeholder EntityA)
-    \node[umlinterface] (dao1) {
-        {\centering\textbf{<<interface>>}\par\textbf{DAO1}\par}
-        \nodepart{second}
-        \textit{+ findById(id : IdA) : EntityA}\\
-        \textit{+ findBy(criteria : Criteria) : List<EntityA>}\\
-        \textit{+ create(entity : EntityA) : IdA}\\
-        \textit{+ update(entity : EntityA) : void}\\
-        \textit{+ deleteById(id : IdA) : void}
-    };
-
-    \node[umlclass, below=1.25cm of dao1] (dao1impl) {
-        {\centering\textbf{DaoImpl1}\par}
-        \nodepart{second}
-        \strut
-        \nodepart{third}
-        \strut
-    };
-
-    \draw[implements] (dao1impl.north) -- (dao1.south);
-
-    % Second DAO interface and implementation (placeholder EntityB)
-    \node[umlinterface, right=1.2cm of dao1] (dao2) {
-        {\centering\textbf{<<interface>>}\par\textbf{DAO2}\par}
-        \nodepart{second}
-        \textit{+ findById(id : IdB) : EntityB}\\
-        \textit{+ findBy(criteria : Criteria) : List<EntityB>}\\
-        \textit{+ create(entity : EntityB) : IdB}\\
-        \textit{+ update(entity : EntityB) : void}\\
-        \textit{+ deleteById(id : IdB) : void}
-    };
-
-    \node[umlclass, below=1.25cm of dao2] (dao2impl) {
-        {\centering\textbf{DaoImpl2}\par}
-        \nodepart{second}
-        \strut
-        \nodepart{third}
-        \strut
-    };
-
-    \draw[implements] (dao2impl.north) -- (dao2.south);
-
-    % Database centered below both DAO implementations
-    \node[umldb, below=1.6cm of $(dao1impl.south)!0.5!(dao2impl.south)$] (db) {DB};
-
-    % Dependencies from both DAO implementations to the database
-    \draw[depends] (dao1impl.south) -- (db.west);
-    \draw[depends] (dao2impl.south) -- (db.east);
-
-    % Services aligned above DAO1 and DAO2
-    \node[umlservice, above=2cm of dao1.north] (service1) {
-        {\centering\textbf{Service1}\par}
-        \nodepart{second}
-        \strut
-        \nodepart{third}
-        \strut
-    };
-
-    \node[umlservice, above=2cm of dao2.north] (service2) {
-        {\centering\textbf{Service2}\par}
-        \nodepart{second}
-        \strut
-        \nodepart{third}
-        \strut
-    };
-
-    % Associations: Service1 -> both interfaces, Service2 -> DAO2
-    \draw[associates] (service1.south) -- (dao1.north);
-    \draw[associates] (service1.south east) -- (dao2.north west);
-    \draw[associates] (service2.south) -- (dao2.north);
-
+    
+        % First DAO interface and implementation
+        \node[umlinterface] (dao1) {
+            {\centering\textbf{<<interface>>}\par\textbf{DAO1}\par}
+            \nodepart{second}
+            \textit{+ findById(id : IdA) : Entity1}\\
+            \textit{+ findBy(criteria : Criteria) : List<Entity1>}\\
+            \textit{+ create(entity : Entity1) : IdA}\\
+            \textit{+ update(entity : Entity1) : void}\\
+            \textit{+ deleteById(id : IdA) : void}
+        };
+    
+        \node[umlclass, below right=1.25cm and -3.5cm of dao1] (dao1impl) {
+            {\centering\textbf{DaoImpl1}\par}
+            \nodepart{second}
+            \strut
+            \nodepart{third}
+            \strut
+        };
+    
+        % Straight vertical implementation arrow: DaoImpl1 -> DAO1
+        \draw[implements] (dao1impl.north) -- (dao1impl.north |- dao1.south);
+    
+        % Second DAO interface and implementation (squeezed closer to DAO1)
+        \node[umlinterface, right=0.7cm of dao1] (dao2) {
+            {\centering\textbf{<<interface>>}\par\textbf{DAO2}\par}
+            \nodepart{second}
+            \textit{+ findById(id : IdB) : Entity2}\\
+            \textit{+ findBy(criteria : Criteria) : List<Entity2>}\\
+            \textit{+ create(entity : Entity2) : IdB}\\
+            \textit{+ update(entity : Entity2) : void}\\
+            \textit{+ deleteById(id : IdB) : void}
+        };
+    
+        \node[umlclass, below left=1.25cm and -3.5cm of dao2] (dao2impl) {
+            {\centering\textbf{DaoImpl2}\par}
+            \nodepart{second}
+            \strut
+            \nodepart{third}
+            \strut
+        };
+    
+        % Straight vertical implementation arrow: DaoImpl2 -> DAO2
+        \draw[implements] (dao2impl.north) -- (dao2impl.north |- dao2.south);
+    
+        % Outer entities on level with DaoImpl1 and DaoImpl2
+        \node[umlentity, left=1cm of dao1impl] (entity1) {
+            {\centering\textbf{Entity1}\par}
+            \nodepart{second}
+    - id : String
+            \nodepart{third}
+            \strut
+        };
+    
+        \node[umlentity, right=1cm of dao2impl] (entity2) {
+            {\centering\textbf{Entity2}\par}
+            \nodepart{second}
+    - id : String
+            \nodepart{third}
+            \strut
+        };
+    
+        % Straight vertical dependency arrows: DAO1 -> Entity1 and DAO2 -> Entity2
+        \draw[depends] (entity1.north |- dao1.south) -- (entity1.north);
+        \draw[depends] (entity2.north |- dao2.south) -- (entity2.north);
+    
+        % Database centered below both DAO implementations
+        \node[umldb, below=1.6cm of $(dao1impl.south)!0.5!(dao2impl.south)$] (db) {DB};
+    
+        % Dependencies from both DAO implementations to the database
+        \draw[depends] (dao1impl.south) -- (db.west);
+        \draw[depends] (dao2impl.south) -- (db.east);
+    
+        % Services aligned above DAO1 and DAO2
+        \node[umlservice, above=2cm of dao1.north] (service1) {
+            {\centering\textbf{Service1}\par}
+            \nodepart{second}
+            \strut
+            \nodepart{third}
+            \strut
+        };
+    
+        \node[umlservice, above=2cm of dao2.north] (service2) {
+            {\centering\textbf{Service2}\par}
+            \nodepart{second}
+            \strut
+            \nodepart{third}
+            \strut
+        };
+    
+        % Associations: Service1 -> both interfaces, Service2 -> DAO2
+        \draw[associates] (service1.south) -- (dao1.north);
+        \draw[associates] (service1.south east) -- (dao2.north west);
+        \draw[associates] (service2.south) -- (dao2.north);
+    
     \end{tikzpicture}%
     }
 
