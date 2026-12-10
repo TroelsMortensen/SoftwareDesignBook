@@ -105,7 +105,45 @@
     #canvas {
       flex: 1;
       overflow: auto;
+      padding: 0;
+      cursor: grab;
+      /* Avoid the browser starting a text-drag instead of a pan. */
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /*
+      Padding on the scroll container itself does not reliably extend
+      horizontal overflow on the right. Put the pan buffer on an
+      inline-block stage that shrink-wraps the tree instead.
+    */
+    .canvas-stage {
+      display: inline-block;
+      vertical-align: top;
+      padding: 40vh 45vw;
+      min-width: max-content;
+    }
+
+    #canvas .empty-state {
       padding: 24px;
+    }
+
+    #canvas.is-panning {
+      cursor: grabbing;
+    }
+
+    /* Cards keep grab affordance; text is still selectable via double/triple-click. */
+    #canvas .node {
+      user-select: text;
+      -webkit-user-select: text;
+      cursor: grab;
+    }
+
+    #canvas.is-panning,
+    #canvas.is-panning * {
+      user-select: none !important;
+      -webkit-user-select: none !important;
+      cursor: grabbing !important;
     }
 
     .thread {
@@ -191,7 +229,7 @@
     }
 
     .node {
-      width: 380px;
+      width: 570px;
       background: var(--surface);
       border: 1.5px solid var(--border);
       border-radius: 8px;
@@ -451,7 +489,11 @@
 
       const roots = byParent.get("__ROOT__") || [];
       canvas.innerHTML = "";
-      roots.forEach(root => canvas.appendChild(buildSubtree(root, byParent, data.activeNodeId)));
+
+      const stage = document.createElement("div");
+      stage.className = "canvas-stage";
+      roots.forEach(root => stage.appendChild(buildSubtree(root, byParent, data.activeNodeId)));
+      canvas.appendChild(stage);
 
       const mermaidBlocks = canvas.querySelectorAll(".mermaid");
       if (mermaidBlocks.length && window.mermaid) {
@@ -538,6 +580,66 @@
     fileInput.addEventListener("keydown", (e) => {
       if (e.key === "Enter") document.getElementById("load-btn").click();
     });
+
+    // Click-and-hold left button to pan the canvas (scrollLeft / scrollTop).
+    (function setupCanvasPan() {
+      const canvas = document.getElementById("canvas");
+      const PAN_THRESHOLD_PX = 4;
+      let panState = null;
+
+      function isInteractiveTarget(el) {
+        return Boolean(el.closest("a, button, input, textarea, select, summary"));
+      }
+
+      function endPan() {
+        if (!panState) return;
+        panState = null;
+        canvas.classList.remove("is-panning");
+      }
+
+      canvas.addEventListener("mousedown", (e) => {
+        if (e.button !== 0) return;
+        if (isInteractiveTarget(e.target)) return;
+
+        panState = {
+          startX: e.clientX,
+          startY: e.clientY,
+          scrollLeft: canvas.scrollLeft,
+          scrollTop: canvas.scrollTop,
+          dragging: false,
+        };
+      });
+
+      window.addEventListener("mousemove", (e) => {
+        if (!panState) return;
+
+        const dx = e.clientX - panState.startX;
+        const dy = e.clientY - panState.startY;
+
+        if (!panState.dragging) {
+          if (Math.hypot(dx, dy) < PAN_THRESHOLD_PX) return;
+          panState.dragging = true;
+          canvas.classList.add("is-panning");
+          const sel = window.getSelection();
+          if (sel) sel.removeAllRanges();
+        }
+
+        e.preventDefault();
+        canvas.scrollLeft = panState.scrollLeft - dx;
+        canvas.scrollTop = panState.scrollTop - dy;
+      });
+
+      window.addEventListener("mouseup", (e) => {
+        if (e.button === 0) endPan();
+      });
+
+      window.addEventListener("blur", endPan);
+
+      // Stop the browser from selecting / dragging HTML while a pan is active.
+      canvas.addEventListener("dragstart", (e) => {
+        if (panState) e.preventDefault();
+      });
+    })();
 
     setInterval(() => loadDataScript(false), 1500);
   </script>
