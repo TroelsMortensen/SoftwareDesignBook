@@ -800,7 +800,7 @@ When API contracts must stay stable while service or entity signatures change, m
 Mapping belongs at the boundary that introduces a new representation:
 \begin{itemize}
     \item \textbf{Presentation} maps HTTP or UI input to service parameters or \texttt{dtos}, and maps results to responses (Code snippet~\ref{lst:three-layered-kaiju-controller}).
-    \item \textbf{Application} maps entity shapes to use-case inputs; \texttt{assembler} helpers compose read models when using business-layer assembly.
+    \item \textbf{Application} maps entity shapes to use-case inputs; \texttt{assembler} helpers compose read models when using service-layer assembly.
     \item \textbf{Data access} maps entities to the database with SQL; read projections for view assembly live here in Approach~A (Section~\ref{sec:three_layered_view_assembly}).
 \end{itemize}
 
@@ -908,23 +908,23 @@ Dependency rules:
 \section{Assembling Data for Views}
 \label{sec:three_layered_view_assembly}
 
-Read screens often need joined or aggregated data, not a single entity row. We use \texttt{View Mission Kaiju Briefing} (UC-08) as the running read example: for a \texttt{MissionId}, the UI shows mission status, linked Kaiju codename and classification, and the origin breach label---data drawn from \texttt{mission}, \texttt{kaiju}, and \texttt{breach}.
+Read screens often need joined \textit{view data}, not a single entity row. We use \texttt{View Mission Kaiju Briefing} (UC-08) as the running read example: for a \texttt{MissionId}, the UI shows mission status, linked Kaiju codename and classification, and the origin breach label---data drawn from \texttt{mission}, \texttt{kaiju}, and \texttt{breach}.
 
-Both assembly strategies below produce the same \texttt{MissionKaijuBriefingView} (Code snippet~\ref{lst:three-layered-briefing-dao}); they differ in \textit{where} joins and composition happen.\autocite{microsoft2003layered} Figure~\ref{fig:three_layered_briefing_assembly} contrasts the two paths.
+Both assembly strategies below produce the same \texttt{MissionKaijuBriefingView} (Code snippet~\ref{lst:three-layered-briefing-dao}); they differ in \textit{where} joins and composition happen.\autocite{microsoft2003layered} Figure~\ref{fig:three_layered_briefing_assembly} contrasts the two paths. The DAO chapter names the same pair \textit{persistence-layer assembly} and \textit{service-layer assembly} (Section~\ref{sec:dao_view_data}).
 
 \needspace{12\baselineskip}
-\tododiagram{Mission Kaiju Briefing: DAL join query path vs BLL multi-DAO assembler path}
+\tododiagram{Mission Kaiju Briefing: persistence-layer join path vs service-layer multi-DAO assembler path}
 \begin{figure}[htbp]
 \centering
-\diagramplaceholder{Approach A: DAL join query vs.\ Approach B: BLL multi-DAO assembler}
-\caption{\texttt{View Mission Kaiju Briefing}: data-access join path vs.\ business-layer assembly path (diagram to be added).}
+\diagramplaceholder{Approach A: persistence-layer join vs.\ Approach B: service-layer assembler}
+\caption{\texttt{View Mission Kaiju Briefing}: persistence-layer join path vs.\ service-layer assembly path (diagram to be added).}
 \label{fig:three_layered_briefing_assembly}
 \end{figure}
 
-\subsection{Approach A: Data-Access-Level Assembly}
+\subsection{Approach A: Persistence-Layer Assembly}
 \label{sec:three_layered_view_assembly_persistence}
 
-In \textbf{Approach~A}, Code snippet~\ref{lst:three-layered-briefing-dao} defines the view record and a DAO method that returns a projection, often via a single join query:
+In \textbf{Approach~A} (\textit{persistence-layer assembly}), Code snippet~\ref{lst:three-layered-briefing-dao} defines the view record and a DAO method that returns a projection, often via a single join query:
 
 \needspace{16\baselineskip}
 \begin{ridercode}{Java}
@@ -970,13 +970,13 @@ public class MissionBriefingReadController
     }
 }
 \end{ridercode}
-\captionof{codesnippet}{\texttt{MissionBriefingReadController} data-access read path}
+\captionof{codesnippet}{\texttt{MissionBriefingReadController} persistence-layer read path}
 \label{lst:three-layered-briefing-read-controller}
 
-\subsection{Approach B: Business-Layer Assembly}
+\subsection{Approach B: Service-Layer Assembly}
 \label{sec:three_layered_view_assembly_service}
 
-In \textbf{Approach~B}, the business layer loads persistence entities through several DAOs and composes the same view with an \texttt{assembler}, keeping policy explicit:
+In \textbf{Approach~B} (\textit{service-layer assembly}), a service loads persistence entities through several DAOs and composes the same view with an \texttt{assembler}, keeping policy explicit:
 
 \needspace{22\baselineskip}
 \begin{ridercode}{Java}
@@ -1012,7 +1012,7 @@ public final class GetMissionBriefingService
     }
 }
 \end{ridercode}
-\captionof{codesnippet}{\texttt{GetMissionBriefingService} business-layer assembly}
+\captionof{codesnippet}{\texttt{GetMissionBriefingService} service-layer assembly}
 \label{lst:three-layered-get-briefing-service}
 
 Code snippet~\ref{lst:three-layered-get-briefing-service} loads entities through the DAOs in Code snippet~\ref{lst:three-layered-dao-contracts} and applies briefing policy before assembly. The same HTTP resource can call the service instead of the DAO directly, as in Code snippet~\ref{lst:three-layered-briefing-controller}; the controller only maps the request and response.
@@ -1036,19 +1036,19 @@ public class MissionBriefingController
     }
 }
 \end{ridercode}
-\captionof{codesnippet}{\texttt{MissionBriefingController} business-layer read path}
+\captionof{codesnippet}{\texttt{MissionBriefingController} service-layer read path}
 \label{lst:three-layered-briefing-controller}
 
 \subsection{Same View, Different Trade-offs}
 \label{sec:three_layered_view_assembly_tradeoffs}
 
-\textbf{Approach A} (Code snippets~\ref{lst:three-layered-briefing-dao} and~\ref{lst:three-layered-briefing-read-controller}) suits stable briefing screens when query efficiency matters: fewer round-trips, database-optimized joins, slimmer business code for read-only flows. Costs: data access absorbs view shapes; DAO APIs multiply as screens evolve.
+\textbf{Approach A} (Code snippets~\ref{lst:three-layered-briefing-dao} and~\ref{lst:three-layered-briefing-read-controller}) suits stable briefing screens when query efficiency matters: fewer round-trips, database-optimized joins, slimmer application code for read-only flows. Costs: persistence absorbs view shapes; DAO APIs multiply as screens evolve.
 
 \textbf{Approach B} (Code snippets~\ref{lst:three-layered-get-briefing-service} and~\ref{lst:three-layered-briefing-controller}) suits the same view when policy and reuse matter: briefing rules (for example allowed mission states) stay in the service; data access stays entity-oriented. Costs: more DAO calls unless carefully batched; more coordination code---mitigate with \texttt{MissionBriefingAssembler}.
 
-For \texttt{UC-03 Multi-Scout Triangulation}, non-trivial fusion rules often push assembly into the business layer with a dedicated \texttt{assembler}, even when some sensor reads still come from specialized DAO queries.
+For \texttt{UC-03 Multi-Scout Triangulation}, non-trivial fusion rules often push assembly into a service with a dedicated \texttt{assembler}, even when some sensor reads still come from specialized DAO queries.
 
-\subsection{SQL Pitfalls When the Business Layer Orchestrates Reads}
+\subsection{SQL Pitfalls When the Service Orchestrates Reads}
 \label{sec:three_layered_sql_pitfalls}
 
 Approach~B in Code snippet~\ref{lst:three-layered-get-briefing-service} loads \texttt{mission}, \texttt{kaiju}, and \texttt{breach} through separate DAO calls. With JDBC that usually means \textbf{multiple round-trips} to the database---the same class of cost people later call N+1 when using ORMs. For hot read screens, prefer Approach~A's single join behind Code snippet~\ref{lst:three-layered-briefing-dao} unless policy truly belongs in the service.
@@ -1067,8 +1067,8 @@ When read complexity dominates, a CQRS-inspired split can separate write entitie
 
 As a guideline:
 \begin{itemize}
-    \item prefer data-access-level assembly when query efficiency matters and view shapes are relatively stable,
-    \item prefer business-layer assembly when policy and cross-channel reuse matter more,
+    \item prefer persistence-layer assembly when query efficiency matters and view shapes are relatively stable,
+    \item prefer service-layer assembly when policy and cross-channel reuse matter more,
     \item evaluate CQRS when read scale and complexity dominate.
 \end{itemize}
 
