@@ -4,6 +4,7 @@
 Abyssal Watch needs to persist Scout Vessels, Command Carriers, Breaches, Kaijus, and more in a relational database. Without a clear place for that work, SQL strings, connection handling, and row mapping (converting database row to Java entity objects) tend to leak into services (business logic layer), or worse, into controllers (presentation layer). The \textbf{Data Access Object} (DAO) pattern gathers persistence operations behind an abstract interface so callers work with entities and method names, not with JDBC details. This introduces a loose coupling between persistence logic and the classes using it.\autocite{wikipediaDao,oracleDao}
 
 This chapter stays with the pattern itself. Architectural chapters show where DAOs sit in a full stack; here we look at the interface, a few code examples, and the design choices that keep showing up once you put real SQL behind that boundary.
+\todo{Consider a short Conceptual Solution beat (pattern idea before structure), matching the Unit of Work chapter's arc---if that treatment works well in Chapter~\ref{ch:unit_of_work}.}
 
 The first half of the chapter builds the basic pattern, up to and including how a DAO translates exceptions. That is the part you need. As with most design patterns, there are variations and different ways to apply the pattern.The later sections explore variations you will meet once real queries appear: richer finders, associations between tables, and other ways to handle a lookup that finds nothing.
 
