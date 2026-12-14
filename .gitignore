@@ -2,3 +2,4 @@ out/*
 *.lock
 *.bak
 .chat-trees/dao-read-aggregation-tree.js
+.chat-trees/unit-of-work-tree.js
