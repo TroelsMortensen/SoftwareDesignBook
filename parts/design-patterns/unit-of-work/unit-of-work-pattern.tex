@@ -1,4 +1,690 @@
 \chapter{Unit of Work}
 \label{ch:unit_of_work}
 
-To be written.
+The Data Access Object chapter (\ref{ch:data_access_object}) gave us a clean place for SQL: one interface per table, JDBC hidden behind it, callers talking in entity-shaped CRUD methods. That solves \textit{how} we touch one table. It does not solve what happens when a single business operation must change \textit{two} tables, and both changes must succeed or both must vanish.
+
+Abyssal Watch hits that situation as soon as a Mission goes live and a Scout Vessel leaves the dock (UC-09). Without coordination, the first write can stick while the second fails---and the database quietly disagrees with itself. The \textbf{Unit of Work} pattern is the object that owns that coordination: it gathers the work of one business transaction and drives a single database transaction to the end.\autocite{fowler2002patterns,fowlerUnitOfWork,wikipediaUnitOfWork}
+
+This chapter stays with a student-weight, hand-rolled Java version on top of JDBC and the DAOs you already know. Object-relational mappers often \textit{are} a Unit of Work under the hood; we will nod at that later. First we need the idea, a small interface, and one worked example we can hold in our heads.
+
+\section{The Problem}
+\label{sec:uow_problem}
+
+Recall what the DAO chapter already bought us. Each DAO hides SQL for one table. Callers---often a Transaction Script or application service (Chapter~\ref{ch:transaction_script_pattern})---depend on interfaces, not on \texttt{PreparedStatement}. That is the right split for persistence mechanics.
+
+It is not enough when one use case needs several writes. In the DAO chapter, Section~\ref{sec:dao_problem_with_separate_connections} already warned that separate connections leave a gap \textit{between} calls. Here we put that gap under a lamp.
+
+\subsection{Deploying a Scout Vessel}
+\label{sec:uow_problem_deploy}
+
+UC-09 asks operations to deploy an existing Scout Vessel on a Mission. In persistence terms we need at least two writes:
+
+\begin{itemize}
+    \item create (or advance) a \texttt{Mission} row to a deployed state, and
+    \item update the \texttt{ScoutVessel} so it is no longer merely docked---it carries the mission id and a deployed status.
+\end{itemize}
+
+If the mission row is stored and the vessel update then throws, we have a live Mission with no vessel on it. If we reverse the order and the mission write fails after the vessel update, we have a vessel marked deployed with nothing to deploy \textit{on}. Either way, the business operation did not happen as a whole.
+
+\subsection{The naive service}
+\label{sec:uow_problem_naive}
+
+A service that simply calls two DAOs in sequence looks almost innocent---the same shape as \texttt{ScoutVesselService.add} in the DAO chapter, only with two writes instead of a count-plus-insert:
+
+\needspace{16\baselineskip}
+\vspace{0.75\baselineskip}
+\noindent
+\begin{minipage}{\textwidth}
+\begin{ridercode}{Java}
+public void deploy(
+    String missionId,
+    String vesselId
+)
+{
+    Mission mission =
+        missionDao.findById(missionId);
+    mission.setStatus("Deployed");
+    missionDao.update(mission);
+
+    // If the next call fails, the mission
+    // update above may already be committed.
+    ScoutVessel vessel =
+        vesselDao.findById(vesselId);
+    vessel.setStatus("Deployed");
+    vessel.setMissionId(missionId);
+    vesselDao.update(vessel);
+}
+\end{ridercode}
+\captionof{codesnippet}{Naive deploy: two DAO writes, no shared transaction}
+\label{lst:uow-naive-deploy}
+\end{minipage}
+
+Each JDBC DAO, as sketched in Chapter~\ref{ch:data_access_object}, tends to open its own connection and let the driver auto-commit. So \texttt{missionDao.update} can become durable before \texttt{vesselDao.update} runs. A network blip, a constraint violation, or a missing vessel id leaves the database half-updated. The methods are fine; the \textit{boundary} between them is not.
+
+There are related pains worth naming in one breath, even if this chapter stars atomicity: every write may mean another round-trip, and foreign keys care about insert order. We will not chase those here; Unit of Work helps with them too once a single transaction owns the work.
+
+We need an object that says: these writes belong together, on one connection, and they commit or roll back as one.
+
+\section{What Is a Transaction?}
+\label{sec:uow_transaction}
+
+Before we name the pattern, we need a little vocabulary. Databases talk about \textbf{transactions}: a unit of work the store treats as all-or-nothing. The classic checklist is ACID---Atomicity, Consistency, Isolation, Durability.\autocite{fowler2002patterns} For this chapter I only need you to hold onto \textbf{Atomicity}: either every change in the transaction becomes visible, or none of them do. The other letters matter in production systems; they are not the lesson of the next pages.
+
+Conceptually a database transaction has three moves:
+
+\begin{itemize}
+    \item \textbf{begin} --- start grouping statements,
+    \item \textbf{commit} --- make the group durable, or
+    \item \textbf{rollback} --- discard the group.
+\end{itemize}
+
+How JDBC spells those calls is a detail for the Applying section. Here the ideas are enough.
+
+\subsection{Business transaction vs database transaction}
+\label{sec:uow_business_vs_db}
+
+Two different things share the word ``transaction,'' and mixing them up causes confusion.
+
+A \textbf{business transaction} is the use case as the domain sees it: ``deploy this Scout Vessel on that Mission.'' It starts when the operator confirms the action and ends when the outcome is accepted or rejected. It is measured in business meaning, not in SQL.
+
+A \textbf{database transaction} is the mechanism the relational store uses to group statements atomically. It is measured in connections, locks, and commit.
+
+The Unit of Work sits between them. For one business transaction, it opens one database transaction, lets DAOs participate, and commits or rolls back when the use case finishes. When those two boundaries line up, partial failure stops being the default.
+
+\section{The Conceptual Solution}
+\label{sec:uow_conceptual}
+
+Martin Fowler describes a Unit of Work as an object that maintains a list of things affected by a business transaction and coordinates writing those changes out (and dealing with concurrency).\autocite{fowler2002patterns,fowlerUnitOfWork,panahpoorUnitOfWork} In our student-weight version we keep the spirit and simplify the machinery: the Unit of Work owns the database transaction for the use case; the DAOs perform their SQL \textit{on that shared connection} while the transaction is open; commit or rollback closes the story.
+
+Figure~\ref{fig:uow_conceptual} is the shape to keep in mind. The application service decides \textit{when} the business transaction starts and ends. The Unit of Work decides \textit{how} that maps onto a database transaction. The DAOs still know SQL for their tables; they no longer each invent their own connection lifecycle for these calls.
+
+\begin{figure}[ht]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[
+    box/.style={
+        draw,
+        thick,
+        rounded corners=2pt,
+        align=center,
+        font=\sffamily\small,
+        inner sep=5pt,
+        minimum height=1.0cm
+    },
+    svc/.style={box, fill=red!25, minimum width=2.3cm},
+    uow/.style={box, fill=blue!25, minimum width=2.3cm},
+    dao/.style={box, fill=blue!15, minimum width=2.0cm},
+    db/.style={box, fill=green!30, minimum width=2.1cm},
+    arr/.style={-Latex, thick}
+]
+\node[svc] (svc) {Application\\service};
+\node[uow, right=0.85cm of svc] (uow) {Unit of Work};
+\node[dao, right=0.85cm of uow] (dao) {DAOs};
+\node[db, right=0.85cm of dao] (db) {Database};
+
+\draw[arr] (svc) --
+    node[above, font=\sffamily\scriptsize] {begin / commit} (uow);
+\draw[arr] (uow) --
+    node[above, font=\sffamily\scriptsize] {shared connection} (dao);
+\draw[arr] (dao) --
+    node[above, font=\sffamily\scriptsize] {SQL} (db);
+\end{tikzpicture}%
+}
+\caption{Conceptual placement: the service owns the business boundary; the Unit of Work owns the database transaction; DAOs use the shared connection.}
+\label{fig:uow_conceptual}
+\end{figure}
+
+ORMs often go further: they track which in-memory objects are new, dirty, or removed, and flush SQL at the end. That is a powerful Unit of Work. We start simpler---immediate SQL inside an explicit transaction---and return to richer tracking in Section~\ref{sec:uow_beyond}.
+
+\section{The Pattern}
+\label{sec:uow_pattern}
+
+A Unit of Work, in the form we teach first, has a small job description:
+
+\begin{itemize}
+    \item open a database transaction (\texttt{begin}),
+    \item expose the live connection so JDBC DAOs can participate,
+    \item commit all work, or roll it back,
+    \item release the connection when the transaction ends.
+\end{itemize}
+
+The public interface students should remember has three methods. Connection access is a collaboration detail for persistence code, not something every application service needs to see on the port.
+
+\needspace{10\baselineskip}
+\vspace{0.75\baselineskip}
+\noindent
+\begin{minipage}{\textwidth}
+\begin{ridercode}{Java}
+public interface UnitOfWork
+{
+    void begin();
+
+    void commit();
+
+    void rollback();
+}
+\end{ridercode}
+\captionof{codesnippet}{Minimal \texttt{UnitOfWork} interface}
+\label{lst:uow-interface}
+\end{minipage}
+
+I keep \texttt{begin()} explicit on purpose. A desktop application may reuse one Unit of Work instance across several user actions in the same view; each action still needs a fresh database transaction. \texttt{begin()} acquires a connection; \texttt{commit()} or \texttt{rollback()} releases it. The instance can live as long as the view; the connection must not sit open while the operator goes for coffee.
+
+\subsection{Structure}
+\label{sec:uow_structure}
+
+Figure~\ref{fig:uow_structure} shows the types in play for UC-09. The service depends on the Unit of Work and on the DAO interfaces. The JDBC DAOs depend on a way to obtain the current connection from the active Unit of Work. Entities stay table-shaped, as in the DAO chapter.
+
+\begin{figure}[ht]
+\centering
+\resizebox{0.95\textwidth}{!}{%
+\begin{tikzpicture}[
+    umlclass/.style={
+        rectangle split,
+        rectangle split parts=2,
+        rectangle split part align={center, left},
+        draw,
+        thick,
+        fill=white,
+        text width=3.4cm,
+        inner xsep=3pt,
+        inner ysep=5pt,
+        font=\sffamily\footnotesize
+    },
+    umliface/.style={umlclass, fill=blue!8},
+    entity/.style={umlclass, fill=green!20},
+    svc/.style={umlclass, fill=red!15}
+]
+\node[svc] (svc) {
+    \textbf{MissionDeploymentService}
+    \nodepart{second}
+    + deploy(missionId, vesselId)
+};
+\node[umliface, below left=1.4cm and 0.2cm of svc] (uow) {
+    {\centering\textit{<<interface>>}\\\textbf{UnitOfWork}\par}
+    \nodepart{second}
+    + begin()\\
+    + commit()\\
+    + rollback()
+};
+\node[umliface, below right=1.4cm and 0.2cm of svc] (mdao) {
+    {\centering\textit{<<interface>>}\\\textbf{MissionDao}\par}
+    \nodepart{second}
+    + findById(...)\\
+    + update(...)\\
+    \ldots
+};
+\node[umliface, right=0.6cm of mdao] (vdao) {
+    {\centering\textit{<<interface>>}\\\textbf{ScoutVesselDao}\par}
+    \nodepart{second}
+    + findById(...)\\
+    + update(...)\\
+    \ldots
+};
+\node[entity, below=1.6cm of mdao] (mission) {
+    \textbf{Mission}
+    \nodepart{second}
+    id\\
+    status\\
+    \ldots
+};
+\node[entity, below=1.6cm of vdao] (vessel) {
+    \textbf{ScoutVessel}
+    \nodepart{second}
+    id\\
+    status\\
+    missionId\\
+    \ldots
+};
+
+\draw[-Latex, thick] (svc) -- (uow);
+\draw[-Latex, thick] (svc) -- (mdao);
+\draw[-Latex, thick] (svc) -- (vdao);
+\draw[-Latex, thick, dashed] (mdao) -- (mission);
+\draw[-Latex, thick, dashed] (vdao) -- (vessel);
+\end{tikzpicture}%
+}
+\caption{UC-09 structure: service, Unit of Work, DAOs, and entities.}
+\label{fig:uow_structure}
+\end{figure}
+
+Figure~\ref{fig:uow_sequence} is the runtime story: begin, do the DAO work, commit---or roll back if anything goes wrong.
+
+\begin{figure}[ht]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[
+    font=\sffamily\footnotesize,
+    life/.style={
+        draw,
+        thick,
+        minimum width=1.4cm,
+        minimum height=0.5cm,
+        fill=blue!10
+    },
+    msg/.style={-Latex, thick}
+]
+\node[life] (s) at (0,0) {Service};
+\node[life] (u) at (2.8,0) {UoW};
+\node[life] (m) at (5.4,0) {MissionDao};
+\node[life] (v) at (8.0,0) {VesselDao};
+
+\foreach \x in {0,2.8,5.4,8.0}
+    \draw[thick] (\x,-0.3) -- (\x,-4.6);
+
+\draw[msg] (0,-0.7) --
+    node[above, font=\scriptsize] {begin()} (2.8,-0.7);
+\draw[msg] (0,-1.5) --
+    node[above, font=\scriptsize] {update} (5.4,-1.5);
+\draw[msg] (0,-2.3) --
+    node[above, font=\scriptsize] {update} (8.0,-2.3);
+\draw[msg] (0,-3.1) --
+    node[above, font=\scriptsize] {commit()} (2.8,-3.1);
+\draw[msg, red!70!black] (0,-3.9) --
+    node[above, font=\scriptsize, text=red!70!black]
+    {rollback() on failure} (2.8,-3.9);
+\end{tikzpicture}%
+}
+\caption{Happy path: begin, DAO updates, commit. On failure the service calls rollback instead.}
+\label{fig:uow_sequence}
+\end{figure}
+
+\subsection{What this basic pattern is not}
+\label{sec:uow_nongoals}
+
+Three non-goals keep the basic pattern bounded:
+
+\begin{itemize}
+    \item It is \textbf{not} an Identity Map (one in-memory instance per row id).
+    \item It does \textbf{not} auto-detect dirty objects or delay all SQL until flush.
+    \item It is \textbf{not} an ORM session---though an ORM session is often a Unit of Work plus much more.
+\end{itemize}
+
+Those ideas belong in Section~\ref{sec:uow_beyond}. Here the win is simpler: one business operation, one database transaction, several DAOs.
+
+\section{Applying the Pattern}
+\label{sec:uow_applying}
+
+We apply the pattern to UC-09. Remember the naive listing in Section~\ref{sec:uow_problem_naive}: two updates, no shared transaction. The ``after'' version keeps the same business steps and wraps them in begin / commit / rollback.
+
+\subsection{The design}
+\label{sec:uow_applying_design}
+
+I keep the pieces small:
+
+\begin{itemize}
+    \item \texttt{UnitOfWork} --- the interface above,
+    \item \texttt{JdbcUnitOfWork} --- JDBC implementation,
+    \item \texttt{MissionDao} / \texttt{ScoutVesselDao} --- same CRUD style as Chapter~\ref{ch:data_access_object},
+    \item JDBC DAO classes that obtain the connection from the active Unit of Work,
+    \item \texttt{MissionDeploymentService} --- orchestrates UC-09.
+\end{itemize}
+
+For entities I only show the fields the example needs. A real \texttt{Mission} would carry more columns; omitting them here is deliberate brevity, not a claim that missions are that thin.
+
+\needspace{12\baselineskip}
+\vspace{0.75\baselineskip}
+\noindent
+\begin{minipage}{\textwidth}
+\begin{ridercode}{Java}
+public class Mission
+{
+    private String id;
+    private String status;
+    // other columns omitted for brevity
+
+    // constructors, getters, setters omitted
+}
+\end{ridercode}
+\captionof{codesnippet}{Minimal \texttt{Mission} for the example}
+\label{lst:uow-mission-entity}
+\end{minipage}
+
+The Scout Vessel from the DAO chapter gains two fields the deploy story needs: \texttt{status} and \texttt{missionId}. Treat that as an extension of the table-shaped entity, not a redesign of the DAO pattern.
+
+\subsection{A JDBC Unit of Work}
+\label{sec:uow_jdbc_impl}
+
+\texttt{JdbcUnitOfWork} holds a \texttt{DataSource} (how you obtain connections---a pool in production, a simple source in a lab). \texttt{begin()} takes a connection and turns auto-commit off. \texttt{commit()} and \texttt{rollback()} finish the database transaction and always release the connection. Persistence peers need a way to read the live connection; I expose that as a package-visible method on the JDBC implementation (or a tiny internal SPI), not as part of the three-method teaching interface.
+
+\needspace{14\baselineskip}
+\vspace{0.75\baselineskip}
+\noindent
+\begin{minipage}{\textwidth}
+\begin{ridercode}{Java}
+public class JdbcUnitOfWork
+    implements UnitOfWork
+{
+    private final DataSource dataSource;
+    private Connection connection;
+
+    public JdbcUnitOfWork(
+        DataSource dataSource
+    )
+    {
+        this.dataSource = dataSource;
+    }
+
+    // begin, commit, rollback,
+    // getConnection: see below
+}
+\end{ridercode}
+\captionof{codesnippet}{\texttt{JdbcUnitOfWork} shell}
+\label{lst:uow-jdbc-shell}
+\end{minipage}
+
+\needspace{18\baselineskip}
+\vspace{0.75\baselineskip}
+\noindent
+\begin{minipage}{\textwidth}
+\begin{ridercode}{Java}
+@Override
+public void begin()
+{
+    if (connection != null)
+    {
+        throw new IllegalStateException(
+            "Transaction already active"
+        );
+    }
+    try
+    {
+        connection =
+            dataSource.getConnection();
+        connection.setAutoCommit(false);
+    }
+    catch (SQLException ex)
+    {
+        throw new DataAccessException(
+            "Failed to begin transaction",
+            ex
+        );
+    }
+}
+\end{ridercode}
+\captionof{codesnippet}{\texttt{JdbcUnitOfWork.begin}}
+\label{lst:uow-jdbc-begin}
+\end{minipage}
+
+\needspace{18\baselineskip}
+\vspace{0.75\baselineskip}
+\noindent
+\begin{minipage}{\textwidth}
+\begin{ridercode}{Java}
+@Override
+public void commit()
+{
+    ensureActive();
+    try
+    {
+        connection.commit();
+    }
+    catch (SQLException ex)
+    {
+        throw new DataAccessException(
+            "Failed to commit",
+            ex
+        );
+    }
+    finally
+    {
+        closeConnection();
+    }
+}
+\end{ridercode}
+\captionof{codesnippet}{\texttt{JdbcUnitOfWork.commit}}
+\label{lst:uow-jdbc-commit}
+\end{minipage}
+
+Rollback mirrors commit: if a connection is open, call \texttt{connection.rollback()}, wrap failures as \texttt{DataAccessException}, and always run \texttt{closeConnection()} in \texttt{finally}. If nothing was begun, \texttt{rollback()} can return quietly.
+
+\needspace{14\baselineskip}
+\vspace{0.75\baselineskip}
+\noindent
+\begin{minipage}{\textwidth}
+\begin{ridercode}{Java}
+Connection getConnection()
+{
+    ensureActive();
+    return connection;
+}
+
+private void ensureActive()
+{
+    if (connection == null)
+    {
+        throw new IllegalStateException(
+            "No active transaction"
+        );
+    }
+}
+
+private void closeConnection()
+{
+    try
+    {
+        if (connection != null)
+        {
+            connection.close();
+        }
+    }
+    catch (SQLException ex)
+    {
+        throw new DataAccessException(
+            "Failed to close connection",
+            ex
+        );
+    }
+    finally
+    {
+        connection = null;
+    }
+}
+\end{ridercode}
+\captionof{codesnippet}{Connection access and cleanup}
+\label{lst:uow-jdbc-connection}
+\end{minipage}
+
+A note on pooling: \texttt{DataSource.getConnection()} often borrows from a pool, and \texttt{close()} returns the connection rather than destroying it. The Unit of Work does not implement pooling; it only respects that lifecycle. Holding a borrowed connection for the lifetime of a JavaFX view would starve the pool---another reason \texttt{begin} / \texttt{commit} bracket a single user action, not the whole screen.
+
+\subsection{DAOs on the shared connection}
+\label{sec:uow_dao_shared}
+
+The DAO \textit{interfaces} stay as they were: \texttt{findById}, \texttt{update}, and friends. What changes is the JDBC implementation. Instead of opening a private connection per method, the DAO asks the Unit of Work for the active one.
+
+\needspace{18\baselineskip}
+\vspace{0.75\baselineskip}
+\noindent
+\begin{minipage}{\textwidth}
+\begin{ridercode}{Java}
+public class JdbcScoutVesselDao
+    implements ScoutVesselDao
+{
+    private final JdbcUnitOfWork unitOfWork;
+
+    public JdbcScoutVesselDao(
+        JdbcUnitOfWork unitOfWork
+    )
+    {
+        this.unitOfWork = unitOfWork;
+    }
+
+    @Override
+    public void update(ScoutVessel vessel)
+    {
+        // SQL omitted for brevity --- same
+        // shape as the DAO chapter, but:
+        Connection connection =
+            unitOfWork.getConnection();
+        // use connection, do not commit here
+    }
+}
+\end{ridercode}
+\captionof{codesnippet}{DAO uses the Unit of Work connection}
+\label{lst:uow-dao-shared-conn}
+\end{minipage}
+
+Notice what we did \textit{not} do: we did not add \texttt{commit()} to \texttt{ScoutVesselDao}. The DAO still maps rows. The Unit of Work still owns the transaction boundary.
+
+\subsection{The service}
+\label{sec:uow_service}
+
+The deployment service orchestrates. It begins, performs the same logical steps as the naive version, commits on success, and rolls back on failure:
+
+\needspace{28\baselineskip}
+\vspace{0.75\baselineskip}
+\noindent
+\begin{minipage}{\textwidth}
+\begin{ridercode}{Java}
+public class MissionDeploymentService
+{
+    private final UnitOfWork unitOfWork;
+    private final MissionDao missionDao;
+    private final ScoutVesselDao vesselDao;
+
+    // constructor omitted
+
+    public void deploy(
+        String missionId,
+        String vesselId
+    )
+    {
+        unitOfWork.begin();
+        try
+        {
+            Mission mission =
+                missionDao.findById(missionId);
+            mission.setStatus("Deployed");
+            missionDao.update(mission);
+
+            ScoutVessel vessel =
+                vesselDao.findById(vesselId);
+            vessel.setStatus("Deployed");
+            vessel.setMissionId(missionId);
+            vesselDao.update(vessel);
+
+            unitOfWork.commit();
+        }
+        catch (RuntimeException ex)
+        {
+            unitOfWork.rollback();
+            throw ex;
+        }
+    }
+}
+\end{ridercode}
+\captionof{codesnippet}{Deploy with Unit of Work}
+\label{lst:uow-service-deploy}
+\end{minipage}
+
+If \texttt{vesselDao.update} throws, \texttt{rollback()} undoes the mission update as well. The business transaction and the database transaction now fail together---which is the point we started from.
+
+\section{Architecture perspective}
+\label{sec:uow_architecture}
+
+In a layered architecture the picture is straightforward. Presentation triggers an application service (or Transaction Script). The service depends on Unit of Work and DAO interfaces. JDBC adapters live in persistence. Figure~\ref{fig:uow_conceptual} already showed the arrows; the package home is the same neighbourhood as the DAOs in Chapter~\ref{ch:data_access_object}.
+
+I lead with that layered story because it matches how we introduced DAOs. Unit of Work is not married to DAOs alone: the same transaction idea pairs with repositories, active records, and other store abstractions. In a hexagonal layout you would more often expose a persistence port and keep domain entities free of table shape---often with a Repository rather than a row DAO. That variation sits in Section~\ref{sec:uow_beyond}; the basic chapter stays layered and database-oriented.
+
+\subsection{Lifetime on the desktop}
+\label{sec:uow_lifetime}
+
+Abyssal Watch examples in this book often assume a desktop client. There the natural scope is not ``one HTTP request.'' A common approach is one Unit of Work instance \textit{per view}. While the user stays on that screen, the same instance can run several sequential business transactions: each action calls \texttt{begin()}, does work, then \texttt{commit()} or \texttt{rollback()}. The connection exists only inside that bracket.
+
+Web APIs usually prefer a Unit of Work (or equivalent) per request. That contrast belongs with the other lifetime variants in Section~\ref{sec:uow_beyond_api}.
+
+The service that scripts UC-09 is the same kind of caller the Transaction Script chapter discusses in depth (Chapter~\ref{ch:transaction_script_pattern}). Here we only need the relationship: the script owns the business steps; the Unit of Work owns the database transaction those steps share.
+
+\section{Beyond the Basic Pattern}
+\label{sec:uow_beyond}
+
+The basic path is enough to repair UC-09. Real systems---and Fowler's full description---go further. This section groups the extras so you can skim by need.\autocite{fowler2002patterns,fowlerUnitOfWork,aslamUnitOfWork}
+
+\subsection{Richer tracking}
+\label{sec:uow_beyond_tracking}
+
+\textbf{Deferred change sets.} Instead of running SQL inside each DAO call, the Unit of Work can record \texttt{registerNew}, \texttt{registerDirty}, and \texttt{registerRemoved}, then order and execute statements at commit. That matches Fowler more closely and helps when the same object is touched many times in one use case.
+
+\textbf{Object states.} New, clean, dirty, and removed are the usual labels for tracked entities. Our basic path never builds that state machine; an ORM session does.
+
+\textbf{Identity Map.} A per-transaction map from id to in-memory instance prevents loading the same row twice into two conflicting objects. It pairs naturally with a tracking Unit of Work and is easy to get wrong if you bolt it on casually.
+
+\textbf{ORMs as Unit of Work.} Hibernate sessions, JPA persistence contexts, and similar tools \textit{are} Units of Work: they track entities and flush on commit or \texttt{flush()}. When you already use one, inventing a second hand-rolled Unit of Work on top often duplicates the same job. The pattern did not disappear; the framework absorbed it.\autocite{milanUnitOfWorkEf}
+
+\subsection{API and lifetime variants}
+\label{sec:uow_beyond_api}
+
+\textbf{Commit without explicit begin.} Some designs start the transaction when the Unit of Work is created (or on first use) and expose only \texttt{commit} / \texttt{rollback}---closer to an EF Core \texttt{SaveChanges} mental model. That works when the instance lifetime \textit{is} the transaction lifetime.
+
+\textbf{Execute with a lambda.} Another shape is \texttt{unitOfWork.execute(() -> \{ ... \})}: the Unit of Work begins, runs the lambda, commits on success, and rolls back on exception. Callers are less likely to forget commit; the style feels foreign if you are used to explicit begin, but the safety is real.
+
+\textbf{Web request scope.} In a server API, creating a Unit of Work per HTTP request (and committing at the end of a successful handler) is a common default. That is the web analogue of ``one business transaction,'' with the framework often hiding the boilerplate.
+
+\textbf{Transactional wrappers.} Later, command handlers and decorators can begin/commit around every use case so individual services stay free of transaction calls.\todo{Cross-ref decorator / command-handler chapters when written} That is out of scope for the basic Applying section.
+
+\subsection{Other persistence styles}
+\label{sec:uow_beyond_persistence}
+
+\textbf{Unit of Work with Repository.} When persistence is aggregate-oriented (hexagonal / DDD), repositories participate in the same Unit of Work or session. The transaction idea stays; the abstraction over the store changes.\autocite{microsoftUnitOfWorkRepo,mantzasUnitOfWork,singhUnitOfWork,netmentorUnitOfWork}
+
+\textbf{Active Record.} If entities know how to save themselves, they still need a shared transaction when several saves belong together. The Unit of Work (or the ORM session) remains the coordinator.
+
+\textbf{In-memory or file ``sessions''.} Teaching demos sometimes buffer entities in memory and flush files on commit. That can illustrate the pattern without a database; it is not a substitute for JDBC transactional semantics, and it has sharp edges around durability and concurrency. Treat it as a laboratory cousin, not the book’s primary design.
+
+\textbf{Ordering and concurrency.} Foreign-key order, optimistic locks, and multi-database transactions are real Unit of Work topics. We only needed ``both updates commit together'' for UC-09; production systems grow from there.
+
+\section{Benefits and Drawbacks}
+\label{sec:uow_benefits_drawbacks}
+
+Used well, a Unit of Work buys you several things.\autocite{javaDesignPatternsUnitOfWork,gyftosUnitOfWork,wikipediaUnitOfWork}
+
+\begin{itemize}
+    \item \textbf{Atomic use cases} --- multi-DAO writes succeed or fail together.
+    \item \textbf{A clear transaction boundary} --- begin and commit are visible in the service instead of hidden inside each DAO.
+    \item \textbf{Shared connection semantics} --- isolation and locks apply across the whole business operation.
+    \item \textbf{A seam for testing} --- you can substitute an in-memory Unit of Work or wrap tests around rollback.
+\end{itemize}
+
+And the costs worth naming:\autocite{gyftosUnitOfWork,javaDesignPatternsUnitOfWork}
+
+\begin{itemize}
+    \item \textbf{Easy to forget} --- an explicit \texttt{commit()} (or \texttt{begin()}) left out leaves work uncommitted or connections dangling; lambda-style APIs trade familiarity for safety.
+    \item \textbf{Lifetime discipline} --- reusing a Unit of Work instance is fine; holding a live connection across idle UI time is not.
+    \item \textbf{Leaky collaboration} --- if DAOs still open private connections, the Unit of Work is ceremonial and atomicity is fake.
+    \item \textbf{Complexity creep} --- tracking, identity maps, and flush ordering are powerful and easy to over-build before you need them.
+\end{itemize}
+
+\section{Related Patterns}
+\label{sec:uow_related}
+
+\textbf{Data Access Object} supplies per-table persistence; Unit of Work coordinates transactions across those DAOs (Chapter~\ref{ch:data_access_object}).
+
+\textbf{Transaction Script} is a typical owner of the business transaction that calls begin/commit around scripts of DAO work (Chapter~\ref{ch:transaction_script_pattern}).
+
+\textbf{Repository} plays the DAO’s role when persistence is aggregate-oriented rather than table-oriented (Chapter~\ref{ch:repository_pattern}).\autocite{microsoftUnitOfWorkRepo,mantzasUnitOfWork}\todoinref{Repository pattern chapter}
+
+\textbf{Identity Map} often sits beside a tracking Unit of Work so each id maps to one in-memory object.\autocite{fowler2002patterns,fowlerUnitOfWork}\todo{Cross-ref Identity Map if written as its own section or chapter}
+
+\textbf{Object-relational mappers} commonly implement Unit of Work (+ Identity Map + mapping) as their session or persistence context.\autocite{milanUnitOfWorkEf}\todo{Cross-ref ORM chapter, if written}
+
+\section{Open Problems}
+\label{sec:uow_open_problems}
+
+A few honest leftovers:
+
+\begin{itemize}
+    \item \textbf{Concurrency} --- two operators deploying the last vessel slot still need locking or optimistic checks; a shared transaction is necessary but not always sufficient.
+    \item \textbf{Multi-database work} --- one Unit of Work per store does not magically give distributed atomicity.
+    \item \textbf{Long conversations} --- a user decision that spans many screens is not one database transaction; you need another design for that.
+\end{itemize}
+
+And a pedagogical note on what we simplified: no dirty-checking, no Identity Map, no decorator that commits for every use case automatically. Those omissions keep UC-09 readable; they are not claims that production code should stay forever at this level.
+
+\section{When It Helps}
+\label{sec:uow_when}
+
+Reach for a Unit of Work when a business operation writes through more than one DAO (or repository) and partial success would corrupt meaning---UC-09 is the template.\autocite{javaDesignPatternsUnitOfWork,fowlerUnitOfWork}
+
+If every use case touches a single row with a single auto-committed call, the pattern may be ceremony. If an ORM session already tracks and commits your unit of work, prefer that session’s boundary instead of wrapping it in an empty second abstraction.
+
+When you leave this chapter, you should be able to explain why the naive deploy service is unsafe, how begin/commit/rollback line up with a business use case, and how DAOs participate without taking over the transaction.
