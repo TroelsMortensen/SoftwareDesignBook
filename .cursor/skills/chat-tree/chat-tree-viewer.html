@@ -19,6 +19,7 @@
       --text: #e6e9ef;
       --muted: #8b949e;
       --active: #38bdf8;
+      --trail: #5ec8f5;
       --open: #f59e0b;
       --user-q: #a78bfa;
       --settled: #22c55e;
@@ -293,6 +294,13 @@
       color: #cbd5e1;
       word-break: break-word;
     }
+
+    .status-trail {
+      border-color: var(--trail);
+      border-left-color: var(--trail);
+      border-right-color: var(--trail);
+    }
+    .status-trail .badge-status { color: var(--trail); }
 
     .node-body p { margin: 0 0 8px; }
     .node-body p:last-child { margin-bottom: 0; }
