@@ -96,3 +96,16 @@ Shared business rules keep stable ids (\texttt{INV-xx}) and are listed on a card
 \end{itemize}
 
 \todo{Tighten UC-08 wording against Section~\ref{sec:three_layered_view_assembly} (Assembling Data for Views) in Chapter~\ref{ch:three_layered} if the read example evolves.}
+
+\section{UC-09 Deploy Scout Vessel on Mission}
+\label{sec:uc_09_deploy_scout_on_mission}
+
+\begin{itemize}
+    \item \textbf{Context:} A planned Mission is ready to go live with an existing Scout Vessel currently docked on a Command Carrier.
+    \item \textbf{Trigger:} Operations confirms deployment of that vessel onto the Mission.
+    \item \textbf{Expected Outcome:} The Mission is in a deployed state and the Scout Vessel is marked deployed and linked to that Mission; neither change remains without the other.
+    \item \textbf{Related invariants:}
+    \begin{itemize}
+        \item \textbf{INV-03 (Carrier Capacity):} May still constrain how many vessels can be away from a carrier, depending on how deployment is counted in a given design.
+    \end{itemize}
+\end{itemize}

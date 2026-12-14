@@ -175,7 +175,7 @@ Do **not** duplicate use-case cards here. The reader-facing, canonical catalog i
 
 [`parts/introduction/use-cases.tex`](../parts/introduction/use-cases.tex)
 
-Ids are `UC-01` … (currently through `UC-08`). Cards use Context / Trigger / Expected Outcome, plus shared `INV-xx` when relevant. Chapters may reinterpret a use case for teaching focus; optional chapter-local scenarios stay out of the catalog.
+Ids are `UC-01` … (currently through `UC-09`). Cards use Context / Trigger / Expected Outcome, plus shared `INV-xx` when relevant. Chapters may reinterpret a use case for teaching focus; optional chapter-local scenarios stay out of the catalog.
 
 When inventing a new worked example, add or extend a card in `use-cases.tex` first, then cite the `UC-xx` id from chapter prose.
 
