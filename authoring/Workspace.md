@@ -77,7 +77,8 @@ Update this section as work shifts. Snapshot based on `main/book-content.tex` an
 
 - Draft / needs review: boundary-factory (`\todobig{Review this chapter}`)
 - Stub intro: what-are-design-patterns
-- Stubs (“To be written.”): data-access-object, unit-of-work, option, transaction-script, data-transfer-object, decorator
+- Draft / needs review: data-access-object; unit-of-work (first full draft from chat-tree spec)
+- Stubs (“To be written.”): option, transaction-script, data-transfer-object, decorator
 
 ---
 
